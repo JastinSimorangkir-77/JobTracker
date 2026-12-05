@@ -14,6 +14,8 @@ import {
   INITIAL_JOBS,
   INITIAL_PROFILE,
 } from "@/data/seed";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 interface JobTrackContextValue {
   jobs: JobApplication[];
@@ -32,6 +34,14 @@ interface JobTrackContextValue {
 }
 
 const STORAGE_KEY = "jobtrack_saas_state_v2";
+const COMPANY_COLORS = [
+  "bg-indigo-600",
+  "bg-emerald-600",
+  "bg-slate-900",
+  "bg-violet-600",
+  "bg-sky-600",
+  "bg-rose-600",
+];
 
 const JobTrackContext = createContext<JobTrackContextValue | null>(null);
 
@@ -43,6 +53,13 @@ const STATUS_LABELS: Record<JobStatus, string> = {
   rejected: "Ditolak",
 };
 
+function companyInitialsOf(name: string) {
+  const words = name.trim().split(/\s+/);
+  return words.length >= 2
+    ? `${words[0][0]}${words[1][0]}`.toUpperCase()
+    : name.trim().slice(0, 2).toUpperCase() || "JT";
+}
+
 export function JobTrackProvider({ children }: { children: React.ReactNode }) {
   const [jobs, setJobs] = useState<JobApplication[]>(INITIAL_JOBS);
   const [activities, setActivities] =
@@ -50,10 +67,93 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile>(INITIAL_PROFILE);
   const [cv, setCV] = useState<CVState>(INITIAL_CV);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [supabaseUserId, setSupabaseUserId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    Promise.resolve().then(() => {
+
+    async function hydrate() {
+      if (isSupabaseConfigured()) {
+        try {
+          const supabase = createClient();
+          const {
+            data: { user },
+          } = await supabase.auth.getUser();
+
+          if (user && active) {
+            setSupabaseUserId(user.id);
+
+            const [{ data: profileRow }, { data: appRows }] = await Promise.all([
+              supabase
+                .from("profiles")
+                .select("*")
+                .eq("user_id", user.id)
+                .maybeSingle(),
+              supabase
+                .from("applications")
+                .select("*")
+                .eq("user_id", user.id)
+                .order("created_at", { ascending: false }),
+            ]);
+
+            if (profileRow && active) {
+              setProfile((prev) => ({
+                ...prev,
+                name:
+                  profileRow.full_name ||
+                  user.user_metadata?.full_name ||
+                  user.email?.split("@")[0] ||
+                  prev.name,
+                email: user.email || prev.email,
+                targetRole: profileRow.target_role || prev.targetRole,
+                skills:
+                  Array.isArray(profileRow.extracted_skills) &&
+                  profileRow.extracted_skills.length > 0
+                    ? profileRow.extracted_skills
+                    : prev.skills,
+              }));
+              if (profileRow.cv_text) {
+                setCV((prev) => ({
+                  ...prev,
+                  rawText: profileRow.cv_text,
+                  targetJobTitle: profileRow.target_role || prev.targetJobTitle,
+                }));
+              }
+            }
+
+            if (Array.isArray(appRows) && active) {
+              const mapped: JobApplication[] = appRows.map((row) => ({
+                id: row.id,
+                role: row.position,
+                company: row.company_name,
+                companyInitials: companyInitialsOf(row.company_name),
+                companyColor:
+                  COMPANY_COLORS[
+                    row.company_name.length % COMPANY_COLORS.length
+                  ],
+                location: row.location || "Remote",
+                workMode: "Remote",
+                salary: row.salary_range || "Kompetitif",
+                status: (row.status as JobStatus) || "wishlist",
+                priority: "Medium",
+                matchScore: row.match_score ?? 0,
+                appliedDate: row.applied_date || "",
+                notes: row.notes || undefined,
+                url: row.job_url || undefined,
+                tags: [],
+              }));
+              setJobs(mapped);
+            }
+
+            if (active) setIsHydrated(true);
+            return;
+          }
+        } catch {
+          // Fallback to localStorage if Supabase call fails
+        }
+      }
+
+      // Fallback localStorage hydration
       if (!active) return;
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -65,18 +165,20 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
           if (parsed.cv) setCV(parsed.cv);
         }
       } catch {
-        // Fallback to seed data if localStorage is corrupted
+        // Ignore corrupted localStorage
       } finally {
-        setIsHydrated(true);
+        if (active) setIsHydrated(true);
       }
-    });
+    }
+
+    hydrate();
     return () => {
       active = false;
     };
   }, []);
 
   useEffect(() => {
-    if (!isHydrated) return;
+    if (!isHydrated || supabaseUserId) return;
     try {
       localStorage.setItem(
         STORAGE_KEY,
@@ -85,7 +187,7 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore quota errors
     }
-  }, [jobs, activities, profile, cv, isHydrated]);
+  }, [jobs, activities, profile, cv, isHydrated, supabaseUserId]);
 
   const addActivity = (activity: Omit<ActivityItem, "id" | "timestamp">) => {
     const newItem: ActivityItem = {
@@ -97,22 +199,73 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addJob = (job: Omit<JobApplication, "id">) => {
+    const tempId = `job-${Date.now()}`;
     const newJob: JobApplication = {
       ...job,
-      id: `job-${Date.now()}`,
+      id: tempId,
     };
     setJobs((prev) => [newJob, ...prev]);
     addActivity({
       title: `Lamaran Ditambahkan — ${job.company}`,
       description: `${job.role} ditambahkan ke kolom ${STATUS_LABELS[job.status]}.`,
-      type: job.status === "offer" ? "offer" : job.status === "interview" ? "interview" : "applied",
+      type:
+        job.status === "offer"
+          ? "offer"
+          : job.status === "interview"
+            ? "interview"
+            : "applied",
     });
+
+    if (supabaseUserId && isSupabaseConfigured()) {
+      const supabase = createClient();
+      supabase
+        .from("applications")
+        .insert({
+          user_id: supabaseUserId,
+          company_name: job.company,
+          position: job.role,
+          location: job.location,
+          salary_range: job.salary,
+          job_url: job.url || null,
+          status: job.status,
+          match_score: job.matchScore,
+          applied_date: job.appliedDate,
+          notes: job.notes || null,
+        })
+        .select("id")
+        .single()
+        .then(({ data }) => {
+          if (data?.id) {
+            setJobs((prev) =>
+              prev.map((j) => (j.id === tempId ? { ...j, id: data.id } : j))
+            );
+          }
+        });
+    }
   };
 
   const updateJob = (id: string, updates: Partial<JobApplication>) => {
     setJobs((prev) =>
       prev.map((j) => (j.id === id ? { ...j, ...updates } : j))
     );
+
+    if (supabaseUserId && isSupabaseConfigured()) {
+      const supabase = createClient();
+      const dbUpdates: Record<string, unknown> = {};
+      if (updates.company !== undefined) dbUpdates.company_name = updates.company;
+      if (updates.role !== undefined) dbUpdates.position = updates.role;
+      if (updates.location !== undefined) dbUpdates.location = updates.location;
+      if (updates.salary !== undefined) dbUpdates.salary_range = updates.salary;
+      if (updates.status !== undefined) dbUpdates.status = updates.status;
+      if (updates.notes !== undefined) dbUpdates.notes = updates.notes;
+      if (updates.url !== undefined) dbUpdates.job_url = updates.url;
+      if (updates.matchScore !== undefined)
+        dbUpdates.match_score = updates.matchScore;
+
+      if (Object.keys(dbUpdates).length > 0) {
+        supabase.from("applications").update(dbUpdates).eq("id", id).then();
+      }
+    }
   };
 
   const moveJobStatus = (id: string, status: JobStatus) => {
@@ -131,6 +284,11 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
             ? "interview"
             : "applied",
     });
+
+    if (supabaseUserId && isSupabaseConfigured()) {
+      const supabase = createClient();
+      supabase.from("applications").update({ status }).eq("id", id).then();
+    }
   };
 
   const deleteJob = (id: string) => {
@@ -143,14 +301,54 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
         type: "note",
       });
     }
+
+    if (supabaseUserId && isSupabaseConfigured()) {
+      const supabase = createClient();
+      supabase.from("applications").delete().eq("id", id).then();
+    }
   };
 
   const updateProfile = (updates: Partial<UserProfile>) => {
-    setProfile((prev) => ({ ...prev, ...updates }));
+    setProfile((prev) => {
+      const next = { ...prev, ...updates };
+      if (supabaseUserId && isSupabaseConfigured()) {
+        const supabase = createClient();
+        supabase
+          .from("profiles")
+          .upsert(
+            {
+              user_id: supabaseUserId,
+              full_name: next.name,
+              target_role: next.targetRole,
+              extracted_skills: next.skills,
+            },
+            { onConflict: "user_id" }
+          )
+          .then();
+      }
+      return next;
+    });
   };
 
   const updateCV = (updates: Partial<CVState>) => {
-    setCV((prev) => ({ ...prev, ...updates }));
+    setCV((prev) => {
+      const next = { ...prev, ...updates };
+      if (supabaseUserId && isSupabaseConfigured() && updates.rawText !== undefined) {
+        const supabase = createClient();
+        supabase
+          .from("profiles")
+          .upsert(
+            {
+              user_id: supabaseUserId,
+              cv_text: next.rawText,
+              target_role: next.targetJobTitle,
+            },
+            { onConflict: "user_id" }
+          )
+          .then();
+      }
+      return next;
+    });
   };
 
   const resetDemoData = () => {

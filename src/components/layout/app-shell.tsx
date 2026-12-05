@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
   Briefcase,
@@ -10,6 +10,7 @@ import {
   ChevronRight,
   KanbanSquare,
   LayoutDashboard,
+  LogOut,
   Menu,
   Plus,
   Settings,
@@ -20,6 +21,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useJobTrack } from "@/context/jobtrack-context";
 import { AddJobModal } from "@/components/jobs/add-job-modal";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 const NAV_ITEMS = [
   {
@@ -50,11 +53,30 @@ const NAV_ITEMS = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { profile, jobs, activities } = useJobTrack();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
+
+  const isAuthPage =
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname.startsWith("/auth");
+
+  if (isAuthPage) {
+    return <>{children}</>;
+  }
+
+  const handleSignOut = async () => {
+    if (isSupabaseConfigured()) {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    }
+    router.push("/login");
+    router.refresh();
+  };
 
   const activeNav =
     NAV_ITEMS.find((item) => item.href === pathname) || NAV_ITEMS[0];
@@ -206,6 +228,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span>Ciutkan Sidebar</span>
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            title={collapsed ? "Keluar" : undefined}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer",
+              collapsed && "lg:justify-center lg:px-0"
+            )}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!collapsed && <span>Keluar</span>}
           </button>
         </div>
       </aside>
