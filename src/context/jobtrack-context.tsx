@@ -31,7 +31,7 @@ interface JobTrackContextValue {
   resetDemoData: () => void;
 }
 
-const STORAGE_KEY = "jobtrack_saas_state_v1";
+const STORAGE_KEY = "jobtrack_saas_state_v2";
 
 const JobTrackContext = createContext<JobTrackContextValue | null>(null);
 

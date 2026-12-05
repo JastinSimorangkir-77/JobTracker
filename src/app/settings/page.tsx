@@ -234,7 +234,7 @@ export default function SettingsPage() {
             </div>
             <div className="flex gap-2 max-w-sm pt-1">
               <Input
-                placeholder="Tambah keahlian (cth. Docker)"
+                placeholder="Tambah keahlian (cth. Excel, Negosiasi, Manajemen Proyek)"
                 value={newSkill}
                 onChange={(e) => setNewSkill(e.target.value)}
                 onKeyDown={(e) => {

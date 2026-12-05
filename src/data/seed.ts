@@ -3,190 +3,190 @@ import { ActivityItem, CVState, JobApplication, UserProfile } from "@/types/jobt
 export const INITIAL_JOBS: JobApplication[] = [
   {
     id: "job-1",
-    role: "Senior Frontend Engineer",
-    company: "Linear Labs",
-    companyInitials: "LL",
+    role: "Product Marketing Manager",
+    company: "BrandPulse Media",
+    companyInitials: "BP",
     companyColor: "bg-indigo-600",
-    location: "Remote (Global)",
-    workMode: "Remote",
-    salary: "$145k - $175k",
+    location: "Jakarta Selatan",
+    workMode: "Hybrid",
+    salary: "Rp 22jt - Rp 28jt/bln",
     status: "offer",
     priority: "High",
     matchScore: 94,
     appliedDate: "2026-11-18",
     nextStep: "Final Compensation Review — Besok 10:00",
-    notes: "Tim sangat terkesan dengan demo arsitektur state & performa UI.",
-    url: "https://linear.app/careers",
-    tags: ["Next.js", "TypeScript", "Design Systems"],
+    notes: "Tim sangat terkesan dengan studi kasus strategi peluncuran kampanye Q4.",
+    url: "https://example.com/careers",
+    tags: ["Campaign Strategy", "Brand", "Analytics"],
   },
   {
     id: "job-2",
-    role: "Product Engineer",
-    company: "Vercel",
-    companyInitials: "VC",
+    role: "Financial Analyst",
+    company: "Nusantara Capital",
+    companyInitials: "NC",
     companyColor: "bg-slate-900",
-    location: "Remote (APAC)",
-    workMode: "Remote",
-    salary: "$130k - $160k",
+    location: "Jakarta Pusat",
+    workMode: "On-site",
+    salary: "Rp 18jt - Rp 24jt/bln",
     status: "interview",
     priority: "High",
     matchScore: 91,
     appliedDate: "2026-11-24",
-    nextStep: "System Design & UI Architecture — 8 Des",
-    notes: "Sudah lolos technical screening dengan skor tinggi pada App Router.",
-    url: "https://vercel.com/careers",
-    tags: ["React", "Next.js", "Edge"],
+    nextStep: "Studi Kasus Valuasi & Presentasi — 8 Des",
+    notes: "Sudah lolos psikotes dan interview awal bersama HR Manager.",
+    url: "https://example.com/careers",
+    tags: ["Financial Modeling", "Excel", "Forecasting"],
   },
   {
     id: "job-3",
-    role: "Lead UI Engineer",
-    company: "GoTo Financial",
-    companyInitials: "GT",
+    role: "HR Business Partner",
+    company: "Sinar Digital Group",
+    companyInitials: "SD",
     companyColor: "bg-emerald-600",
-    location: "Jakarta Selatan",
-    workMode: "Hybrid",
-    salary: "Rp 42jt - Rp 55jt/bln",
+    location: "Remote (Indonesia)",
+    workMode: "Remote",
+    salary: "Rp 20jt - Rp 26jt/bln",
     status: "interview",
     priority: "High",
     matchScore: 88,
     appliedDate: "2026-11-26",
-    nextStep: "User Interview dengan VP of Engineering",
-    notes: "Fokus pada aksesibilitas, micro-interactions, dan skalabilitas dashboard.",
-    tags: ["TypeScript", "Tailwind", "Fintech"],
+    nextStep: "User Interview dengan Head of People",
+    notes: "Fokus pada talent retention, performance review, dan budaya kerja.",
+    tags: ["People Ops", "Recruitment", "Employee Relations"],
   },
   {
     id: "job-4",
-    role: "Fullstack TypeScript Developer",
-    company: "Stripe",
-    companyInitials: "ST",
+    role: "UI/UX Designer",
+    company: "Kreasi Studio",
+    companyInitials: "KS",
     companyColor: "bg-violet-600",
-    location: "Singapore (Hybrid)",
+    location: "Bandung (Hybrid)",
     workMode: "Hybrid",
-    salary: "SGD 11k - 14k/bln",
+    salary: "Rp 14jt - Rp 19jt/bln",
     status: "applied",
     priority: "High",
     matchScore: 86,
     appliedDate: "2026-12-01",
-    nextStep: "Menunggu hasil review recruiter",
-    notes: "Mengirimkan cover letter yang disesuaikan dengan payment dashboard.",
-    tags: ["TypeScript", "Node.js", "Payments"],
+    nextStep: "Menunggu hasil review portofolio",
+    notes: "Mengirimkan portofolio redesign aplikasi layanan pelanggan.",
+    tags: ["Figma", "User Research", "Prototyping"],
   },
   {
     id: "job-5",
-    role: "Frontend Architect",
-    company: "Traveloka",
-    companyInitials: "TV",
+    role: "Operations & Supply Chain Lead",
+    company: "LogiFast Indonesia",
+    companyInitials: "LF",
     companyColor: "bg-sky-600",
     location: "Tangerang / BSD",
-    workMode: "Hybrid",
-    salary: "Rp 38jt - Rp 48jt/bln",
+    workMode: "On-site",
+    salary: "Rp 19jt - Rp 25jt/bln",
     status: "applied",
     priority: "Medium",
     matchScore: 82,
     appliedDate: "2026-12-02",
     nextStep: "Follow up HR pada 9 Des",
-    tags: ["React", "Performance", "Web Vitals"],
+    tags: ["Operations", "Logistics", "Vendor Management"],
   },
   {
     id: "job-6",
-    role: "Staff Frontend Engineer",
-    company: "Notion",
-    companyInitials: "NT",
+    role: "Business Development Executive",
+    company: "MitraGlobal Solusi",
+    companyInitials: "MG",
     companyColor: "bg-zinc-800",
     location: "Remote",
     workMode: "Remote",
-    salary: "$155k - $185k",
+    salary: "Rp 15jt - Rp 22jt/bln",
     status: "wishlist",
     priority: "High",
     matchScore: 89,
     appliedDate: "2026-12-04",
-    nextStep: "Siapkan portofolio rich-text editor",
-    notes: "Perlu menyesuaikan CV dengan penekanan pada collaborative editing.",
-    tags: ["Editor", "TypeScript", "UX"],
+    nextStep: "Siapkan pitch deck kemitraan B2B",
+    notes: "Perlu menyesuaikan CV dengan penekanan pada pencapaian target penjualan.",
+    tags: ["B2B Sales", "Negotiation", "CRM"],
   },
   {
     id: "job-7",
-    role: "Design Engineer",
-    company: "Raycast",
-    companyInitials: "RC",
+    role: "Content & Social Media Strategist",
+    company: "RuangKarya",
+    companyInitials: "RK",
     companyColor: "bg-rose-600",
-    location: "Remote (EU/Global)",
+    location: "Jakarta / Remote",
     workMode: "Remote",
-    salary: "$125k - $150k",
+    salary: "Rp 11jt - Rp 15jt/bln",
     status: "wishlist",
     priority: "Medium",
     matchScore: 84,
     appliedDate: "2026-12-05",
-    nextStep: "Lengkapi studi kasus command palette",
-    tags: ["Design", "Keyboard-first", "React"],
+    nextStep: "Lengkapi portofolio kampanye konten",
+    tags: ["Copywriting", "Social Media", "SEO"],
   },
   {
     id: "job-8",
-    role: "Frontend Engineer",
-    company: "Bukalapak",
-    companyInitials: "BL",
+    role: "Account Executive",
+    company: "Niaga Jaya",
+    companyInitials: "NJ",
     companyColor: "bg-pink-600",
-    location: "Jakarta",
+    location: "Surabaya",
     workMode: "On-site",
-    salary: "Rp 28jt - Rp 34jt/bln",
+    salary: "Rp 10jt - Rp 14jt/bln",
     status: "rejected",
     priority: "Low",
     matchScore: 72,
     appliedDate: "2026-11-10",
-    notes: "Posisi ditutup karena restrukturisasi internal tim.",
-    tags: ["Vue", "React", "E-commerce"],
+    notes: "Posisi ditutup karena penyesuaian struktur tim cabang.",
+    tags: ["Client Relations", "Sales", "Presentation"],
   },
 ];
 
 export const INITIAL_ACTIVITIES: ActivityItem[] = [
   {
     id: "act-1",
-    title: "Offer Diterima — Linear Labs",
-    description: "Status lamaran Senior Frontend Engineer berpindah ke Offer.",
+    title: "Offer Diterima — BrandPulse Media",
+    description: "Status lamaran Product Marketing Manager berpindah ke Offer.",
     timestamp: "2 jam lalu",
     type: "offer",
   },
   {
     id: "act-2",
-    title: "Jadwal Interview — Vercel",
-    description: "System Design & UI Architecture dijadwalkan untuk 8 Des.",
+    title: "Jadwal Interview — Nusantara Capital",
+    description: "Studi Kasus Valuasi & Presentasi dijadwalkan untuk 8 Des.",
     timestamp: "Kemarin",
     type: "interview",
   },
   {
     id: "act-3",
     title: "Analisis CV Selesai",
-    description: "Skor kecocokan ATS meningkat menjadi 91% untuk target Product Engineer.",
+    description: "Skor kecocokan ATS meningkat menjadi 91% untuk posisi target.",
     timestamp: "2 hari lalu",
     type: "cv",
   },
   {
     id: "act-4",
-    title: "Lamaran Terkirim — Stripe",
-    description: "CV & Cover Letter dikirim untuk Fullstack TypeScript Developer.",
+    title: "Lamaran Terkirim — Kreasi Studio",
+    description: "CV & Cover Letter dikirim untuk posisi UI/UX Designer.",
     timestamp: "4 hari lalu",
     type: "applied",
   },
 ];
 
 export const INITIAL_PROFILE: UserProfile = {
-  name: "Raka Pratama",
-  email: "raka.pratama@jobtrack.id",
-  headline: "Senior Frontend & Product Engineer",
+  name: "Nadia Kusuma",
+  email: "nadia.kusuma@jobtrack.id",
+  headline: "Marketing & Business Operations Specialist",
   location: "Jakarta, Indonesia",
-  targetRole: "Staff / Senior Frontend Engineer",
-  expectedSalary: "Rp 40jt - Rp 60jt / bln",
-  workPreference: "Remote",
-  bio: "Product-minded engineer dengan 6+ tahun pengalaman membangun aplikasi SaaS modern menggunakan Next.js, TypeScript, Tailwind CSS, dan Design Systems.",
+  targetRole: "Marketing / Operations Manager",
+  expectedSalary: "Rp 20jt - Rp 30jt / bln",
+  workPreference: "Hybrid",
+  bio: "Profesional berpengalaman 5+ tahun dalam strategi pemasaran, manajemen proyek lintas tim, analisis data bisnis, dan pengembangan kemitraan strategis.",
   skills: [
-    "Next.js",
-    "TypeScript",
-    "React 19",
-    "Tailwind CSS",
-    "Design Systems",
-    "Node.js",
-    "GraphQL",
-    "Web Performance",
+    "Project Management",
+    "Campaign Strategy",
+    "Data Analysis",
+    "Stakeholder Communication",
+    "Budgeting",
+    "Negotiation",
+    "CRM",
+    "Public Speaking",
   ],
   notifications: {
     interviewReminder: true,
@@ -197,38 +197,37 @@ export const INITIAL_PROFILE: UserProfile = {
 };
 
 export const INITIAL_CV: CVState = {
-  fileName: "CV_Raka_Pratama_2026.pdf",
+  fileName: "CV_Nadia_Kusuma_2026.pdf",
   lastUpdated: "5 Des 2026",
-  targetJobTitle: "Senior Frontend Engineer — SaaS Platform",
-  rawText: `RAKA PRATAMA
-Senior Frontend & Product Engineer | Jakarta, Indonesia
+  targetJobTitle: "Product Marketing Manager",
+  rawText: `NADIA KUSUMA
+Marketing & Business Operations Specialist | Jakarta, Indonesia
 
 RINGKASAN
-Product-minded Frontend Engineer dengan 6+ tahun pengalaman merancang dan mengembangkan aplikasi web SaaS berkinerja tinggi menggunakan Next.js (App Router), TypeScript, React, dan Tailwind CSS. Berpengalaman memimpin pengembangan Design System yang meningkatkan konsistensi UI serta mempercepat delivery fitur hingga 35%.
+Profesional berpengalaman 5+ tahun dalam merancang strategi pertumbuhan bisnis, kampanye pemasaran terintegrasi, dan koordinasi operasional lintas departemen. Terbukti meningkatkan akuisisi pelanggan sebesar 32% serta efisiensi anggaran operasional hingga 20%.
 
 PENGALAMAN KERJA
-Senior Frontend Engineer — FinScale Tech (2023 - Sekarang)
-- Membangun dashboard analitik real-time dengan Next.js, TypeScript, dan Shadcn UI untuk 120.000+ pengguna aktif bulanan.
-- Mengoptimalkan Core Web Vitals (LCP < 1.2s) melalui code-splitting, React Server Components, dan caching terstruktur.
-- Memimpin migrasi Design System internal dan mentoring 4 frontend engineer.
+Senior Marketing Specialist — MitraKarya Group (2023 - Sekarang)
+- Mengelola strategi peluncuran produk dan kampanye omnichannel dengan anggaran tahunan Rp 2M+.
+- Menganalisis performa kampanye menggunakan Data Analysis dan CRM untuk meningkatkan retensi pelanggan sebesar 25%.
+- Berkoordinasi dengan tim Sales, Design, dan Operations dalam menyusun materi komunikasi brand.
 
-Frontend Engineer — KaryaCloud (2020 - 2023)
-- Mengembangkan Kanban workflow builder interaktif dengan dukungan drag-and-drop dan keyboard shortcuts.
-- Berkolaborasi erat dengan Product Manager dan UI/UX Designer untuk meningkatkan konversi onboarding sebesar 22%.
+Business Operations Associate — Sinar Niaga (2021 - 2023)
+- Memimpin proyek optimalisasi proses kerja dan vendor management di 4 kota besar.
+- Menyusun laporan KPI mingguan, budgeting, serta presentasi strategis untuk manajemen puncak.
 
-KEAHLIAN TEKNIS
-Next.js, React, TypeScript, JavaScript, Tailwind CSS, Shadcn UI, REST API, GraphQL, Git, CI/CD, Testing (Playwright, Vitest), Accessibility (WCAG).`,
-  jobDescription: `Kami mencari Senior Frontend Engineer untuk membangun generasi terbaru produk SaaS produktivitas kami.
+KEAHLIAN UTAMA
+Project Management, Campaign Strategy, Data Analysis, Budgeting, Negotiation, Stakeholder Communication, CRM, Copywriting, Microsoft Excel, Public Speaking, Leadership.`,
+  jobDescription: `Kami mencari Product Marketing Manager yang strategis dan kolaboratif untuk memimpin peluncuran produk serta pertumbuhan pasar kami.
 
 Tanggung Jawab:
-- Mengembangkan antarmuka web modern yang cepat, bersih, dan responsif menggunakan Next.js App Router, TypeScript, dan Tailwind CSS.
-- Merancang komponen UI reusable dan Design System yang konsisten.
-- Mengoptimalkan performa aplikasi web (Core Web Vitals) serta aksesibilitas.
-- Bekerja sama dengan tim Product & Design dalam iterasi cepat.
+- Merancang dan mengeksekusi Campaign Strategy untuk peluncuran produk baru maupun peningkatan adopsi pasar.
+- Melakukan riset pasar, analisis kompetitor, dan Data Analysis untuk menentukan positioning produk.
+- Mengelola Budgeting pemasaran serta berkolaborasi erat dengan tim Sales, Product, dan Design.
+- Membangun materi presentasi, Copywriting, dan komunikasi efektif kepada pemangku kepentingan (Stakeholder Communication).
 
 Kualifikasi:
-- Pengalaman 4+ tahun dengan React, TypeScript, dan Next.js.
-- Menguasai Tailwind CSS, state management modern, dan REST/GraphQL API.
-- Memiliki kepekaan desain (design sensibility) yang kuat seperti Linear atau Notion.
-- Pengalaman dengan automated testing (Playwright / Vitest) dan CI/CD.`,
+- Pengalaman 3+ tahun di bidang Marketing, Brand, atau Business Operations.
+- Menguasai Project Management, CRM, Microsoft Excel, dan analisis metrik kinerja.
+- Memiliki kemampuan Negotiation, Leadership, dan Public Speaking yang baik.`,
 };

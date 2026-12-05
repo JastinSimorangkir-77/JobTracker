@@ -29,44 +29,75 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
-const TECH_KEYWORDS = [
+const CROSS_INDUSTRY_KEYWORDS = [
+  "Project Management",
+  "Campaign Strategy",
+  "Data Analysis",
+  "Budgeting",
+  "Negotiation",
+  "Stakeholder Communication",
+  "CRM",
+  "Copywriting",
+  "Microsoft Excel",
+  "Public Speaking",
+  "Leadership",
+  "Financial Modeling",
+  "Forecasting",
+  "Recruitment",
+  "People Ops",
+  "Employee Relations",
+  "Operations",
+  "Supply Chain",
+  "Vendor Management",
+  "B2B Sales",
+  "Client Relations",
+  "SEO",
+  "Social Media",
+  "Figma",
+  "User Research",
   "Next.js",
   "TypeScript",
   "React",
-  "Tailwind CSS",
-  "Shadcn UI",
-  "JavaScript",
-  "Node.js",
-  "GraphQL",
-  "REST API",
-  "Design System",
-  "Core Web Vitals",
-  "Accessibility",
-  "Playwright",
-  "Vitest",
-  "CI/CD",
-  "Git",
-  "State Management",
-  "React Server Components",
-  "Performance",
-  "Figma",
-  "Testing",
-  "Docker",
+  "SQL",
+  "Analytics",
+  "KPI",
+  "Risk Management",
+  "Compliance",
+  "Quality Assurance",
 ];
 
-function analyzeCV(cvText: string, jdText: string) {
-  const cvLower = cvText.toLowerCase();
-  const jdLower = jdText.toLowerCase();
+const STOPWORDS = new Set([
+  "kami", "yang", "untuk", "dengan", "atau", "dan", "dalam", "pada", "dari",
+  "sebagai", "memiliki", "mengelola", "mampu", "baik", "akan", "serta", "tahun",
+  "pengalaman", "bidang", "kerja", "tim", "produk", "perusahaan", "posisi",
+  "with", "and", "the", "for", "that", "this", "from", "have", "will", "your",
+  "team", "work", "experience", "years", "strong", "ability", "skills",
+]);
 
-  const relevantKeywords = TECH_KEYWORDS.filter((kw) =>
+function extractDynamicKeywords(jdText: string): string[] {
+  const jdLower = jdText.toLowerCase();
+  const dictMatches = CROSS_INDUSTRY_KEYWORDS.filter((kw) =>
     jdLower.includes(kw.toLowerCase())
   );
 
-  // Ensure we always have a meaningful set of keywords to evaluate
+  // Also extract capitalized multi-word or notable terms from the JD itself
+  const capitalizedMatches =
+    jdText.match(/\b[A-Z][a-zA-Z0-9+/&-]{2,}(?:\s+[A-Z][a-zA-Z0-9+/&-]{2,})?\b/g) ||
+    [];
+  const filteredDynamic = capitalizedMatches
+    .map((w) => w.trim())
+    .filter((w) => !STOPWORDS.has(w.toLowerCase()) && w.length >= 3);
+
+  const combined = Array.from(new Set([...dictMatches, ...filteredDynamic]));
+  return combined.slice(0, 14);
+}
+
+function analyzeCV(cvText: string, jdText: string) {
+  const cvLower = cvText.toLowerCase();
+  const extracted = extractDynamicKeywords(jdText);
+
   const evalSet =
-    relevantKeywords.length >= 4
-      ? relevantKeywords
-      : TECH_KEYWORDS.slice(0, 10);
+    extracted.length >= 4 ? extracted : CROSS_INDUSTRY_KEYWORDS.slice(0, 10);
 
   const matched = evalSet.filter((kw) => cvLower.includes(kw.toLowerCase()));
   const missing = evalSet.filter((kw) => !cvLower.includes(kw.toLowerCase()));
@@ -171,7 +202,7 @@ export default function CVMatcherPage() {
     setIsGenerating(true);
     const targetJob = jobs.find((j) => j.id === selectedJobId);
     const companyName = targetJob?.company || "Perusahaan Impian";
-    const roleName = targetJob?.role || cv.targetJobTitle || "Senior Engineer";
+    const roleName = targetJob?.role || cv.targetJobTitle || "Posisi Target";
     const topSkills = profile.skills.slice(0, 4).join(", ");
 
     setTimeout(() => {
@@ -180,9 +211,9 @@ export default function CVMatcherPage() {
         if (tone === "concise") {
           generated = `Halo Tim Rekrutmen ${companyName},
 
-Saya ${profile.name}, seorang ${profile.headline} dengan pengalaman 6+ tahun membangun produk web modern menggunakan ${topSkills}. Saya sangat tertarik melamar posisi ${roleName} di ${companyName}.
+Saya ${profile.name}, seorang ${profile.headline} dengan keahlian di bidang ${topSkills}. Saya sangat tertarik melamar posisi ${roleName} di ${companyName}.
 
-Di peran terakhir saya, saya memimpin pengembangan dashboard SaaS berkinerja tinggi dengan Next.js dan TypeScript yang melayani 120.000+ pengguna aktif serta memangkas waktu delivery UI hingga 35%. Saya yakin kombinasi kepekaan desain dan ketajaman teknis saya dapat memberikan dampak langsung bagi tim ${companyName}.
+${profile.bio} Saya yakin kombinasi pengalaman praktis dan kemampuan kolaborasi saya dapat memberikan kontribusi nyata bagi target tim ${companyName}.
 
 Terima kasih atas waktu dan pertimbangannya. Saya siap berdiskusi lebih lanjut.
 
@@ -192,17 +223,17 @@ ${profile.email}`;
         } else {
           generated = `Yth. Tim Rekrutmen ${companyName},
 
-Dengan penuh antusiasme, saya mengajukan lamaran untuk posisi ${roleName} di ${companyName}. Sebagai ${profile.headline} yang berfokus pada kualitas antarmuka dan skalabilitas sistem, saya telah lama mengikuti inovasi produk yang dibangun oleh ${companyName}.
+Dengan penuh antusiasme, saya mengajukan lamaran untuk posisi ${roleName} di ${companyName}. Sebagai ${profile.headline}, saya memiliki ketertarikan besar terhadap standar profesionalisme serta kontribusi ${companyName} di industrinya.
 
-Selama lebih dari 6 tahun berkarier, saya terbiasa mengembangkan aplikasi SaaS modern menggunakan ${topSkills}. Pencapaian utama saya meliputi:
-• Merancang dan mengimplementasikan Design System internal berbasis Tailwind CSS dan TypeScript yang mempercepat rilis fitur hingga 35%.
-• Mengoptimalkan Core Web Vitals dan arsitektur App Router untuk menjaga pengalaman pengguna tetap responsif pada skala 120.000+ pengguna aktif bulanan.
-• Berkolaborasi erat dengan tim Product dan Design dalam iterasi produk yang cepat dan terukur.
+${profile.bio} Keahlian utama yang siap saya bawa meliputi:
+• Penguasaan praktis di bidang ${topSkills} yang relevan dengan kebutuhan posisi ${roleName}.
+• Kemampuan analisis, manajemen prioritas, dan eksekusi target secara terukur.
+• Kolaborasi lintas divisi serta komunikasi yang jelas dengan berbagai pemangku kepentingan.
 
 ${
   tone === "enthusiastic"
-    ? `Energi kolaboratif dan standar kualitas tinggi di ${companyName} sangat selaras dengan cara kerja saya, dan saya bersemangat untuk turut berkontribusi sejak hari pertama.`
-    : `Saya percaya latar belakang teknis serta perhatian saya terhadap detail produk akan menjadi nilai tambah yang signifikan bagi tim Engineering di ${companyName}.`
+    ? `Budaya kerja kolaboratif dan visi pertumbuhan di ${companyName} sangat selaras dengan nilai profesional saya, dan saya bersemangat untuk turut berkontribusi sejak hari pertama.`
+    : `Saya percaya latar belakang pengalaman serta dedikasi saya terhadap kualitas kerja akan menjadi nilai tambah yang signifikan bagi ${companyName}.`
 }
 
 Terima kasih atas perhatian Bapak/Ibu. Saya menantikan kesempatan untuk berdiskusi lebih lanjut mengenai bagaimana saya dapat berkontribusi di ${companyName}.
@@ -214,11 +245,11 @@ ${profile.email} | ${profile.location}`;
       } else {
         generated = `Dear ${companyName} Hiring Team,
 
-I am writing to express my strong interest in the ${roleName} position at ${companyName}. As a ${profile.headline} with over 6 years of experience crafting modern SaaS applications using ${topSkills}, I admire ${companyName}'s commitment to product excellence and clean engineering.
+I am writing to express my strong interest in the ${roleName} position at ${companyName}. As a ${profile.headline} with strong capabilities in ${topSkills}, I admire ${companyName}'s commitment to excellence and impact.
 
-In my recent role, I led the architecture of a high-traffic Next.js & TypeScript platform serving 120,000+ monthly active users, improving Core Web Vitals and accelerating UI delivery by 35% through a unified Design System.
+${profile.bio} Through my previous roles, I have consistently delivered measurable results, collaborated effectively across teams, and maintained high standards of execution.
 
-I would welcome the opportunity to bring this blend of technical rigor and design sensibility to ${companyName}. Thank you for your time and consideration.
+I would welcome the opportunity to bring my experience and dedication to ${companyName}. Thank you for your time and consideration.
 
 Best regards,
 ${profile.name}
@@ -347,7 +378,7 @@ ${profile.email}`;
                   <Input
                     value={cv.targetJobTitle}
                     onChange={(e) => updateCV({ targetJobTitle: e.target.value })}
-                    placeholder="cth. Senior Frontend Engineer"
+                    placeholder="cth. Product Marketing Manager, Staff HR, Akuntan"
                   />
                 </div>
                 <div className="space-y-1.5">

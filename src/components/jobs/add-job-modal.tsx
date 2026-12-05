@@ -44,7 +44,7 @@ export function AddJobModal({
   const [statusOverride, setStatusOverride] = useState<JobStatus | null>(null);
   const status = statusOverride ?? defaultStatus;
   const [priority, setPriority] = useState<Priority>("High");
-  const [tagsInput, setTagsInput] = useState("Next.js, TypeScript");
+  const [tagsInput, setTagsInput] = useState("Manajemen Proyek, Komunikasi");
   const [notes, setNotes] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -105,7 +105,7 @@ export function AddJobModal({
               </label>
               <Input
                 required
-                placeholder="cth. Senior Frontend Engineer"
+                placeholder="cth. Marketing Manager, Staff HR, Akuntan"
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
               />
@@ -116,7 +116,7 @@ export function AddJobModal({
               </label>
               <Input
                 required
-                placeholder="cth. Linear, GoTo, Vercel"
+                placeholder="cth. Bank Mandiri, Unilever, Pertamina"
                 value={company}
                 onChange={(e) => setCompany(e.target.value)}
               />
@@ -139,7 +139,7 @@ export function AddJobModal({
                 Estimasi Gaji
               </label>
               <Input
-                placeholder="cth. Rp 35jt - Rp 45jt/bln"
+                placeholder="cth. Rp 12jt - Rp 18jt/bln"
                 value={salary}
                 onChange={(e) => setSalary(e.target.value)}
               />
@@ -195,7 +195,7 @@ export function AddJobModal({
               Tags Keahlian (pisahkan dengan koma)
             </label>
             <Input
-              placeholder="Next.js, TypeScript, Design Systems"
+              placeholder="Manajemen Proyek, Excel, Negosiasi, Desain..."
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
             />
