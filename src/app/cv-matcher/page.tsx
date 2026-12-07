@@ -28,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { CircularScore } from "@/components/cv/circular-score";
+import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 interface MatchResultState {
@@ -40,6 +41,7 @@ interface MatchResultState {
 }
 
 export default function CVMatcherPage() {
+  const { toast } = useToast();
   const { cv, updateCV, jobs, updateJob, profile, updateProfile, addActivity } =
     useJobTrack();
 
@@ -109,10 +111,9 @@ export default function CVMatcherPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        setUploadStatus({
-          type: "error",
-          message: data.error || "Gagal membaca file CV.",
-        });
+        const msg = data.error || "Gagal membaca file CV.";
+        setUploadStatus({ type: "error", message: msg });
+        toast({ title: "Gagal unggah CV", description: msg, variant: "error" });
         return;
       }
 
@@ -138,10 +139,20 @@ export default function CVMatcherPage() {
           ? `CV "${file.name}" berhasil diekstrak dan disimpan ke profil Supabase Anda.`
           : `CV "${file.name}" berhasil diekstrak (${data.extractedSkills?.length || 0} skill terdeteksi).`,
       });
+      toast({
+        title: "CV PDF berhasil diekstrak",
+        description: `${data.extractedSkills?.length || 0} skill terdeteksi dari ${file.name}.`,
+        variant: "success",
+      });
     } catch {
       setUploadStatus({
         type: "error",
         message: "Terjadi kesalahan jaringan saat memproses file PDF.",
+      });
+      toast({
+        title: "Gagal memproses PDF",
+        description: "Periksa koneksi atau pastikan file PDF tidak terkunci.",
+        variant: "error",
       });
     } finally {
       setIsParsingPdf(false);
@@ -203,6 +214,13 @@ export default function CVMatcherPage() {
         description: `Skor ${data.match_score}% untuk ${selectedJob ? `${selectedJob.role} (${selectedJob.company})` : cv.targetJobTitle}.`,
         type: "cv",
       });
+      toast({
+        title: `Analisis AI selesai — ${data.match_score}% Match`,
+        description: data.savedToApplication
+          ? "Skor otomatis tersimpan ke Job Board & Supabase."
+          : "Lihat rekomendasi perbaikan CV di panel kanan.",
+        variant: "success",
+      });
     } catch {
       setMatchError("Terjadi kesalahan saat menghubungi layanan AI.");
     } finally {
@@ -262,6 +280,11 @@ export default function CVMatcherPage() {
       : coverLetter;
     await navigator.clipboard.writeText(fullText);
     setCopied(true);
+    toast({
+      title: "Draf lamaran disalin",
+      description: "Siap ditempel ke email atau portal lamaran HRD.",
+      variant: "success",
+    });
     setTimeout(() => setCopied(false), 2000);
   };
 

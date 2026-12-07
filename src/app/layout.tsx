@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, Inter } from "next/font/google";
 import "./globals.css";
+import { ToastProvider } from "@/components/ui/toast";
 import { JobTrackProvider } from "@/context/jobtrack-context";
 import { AppShell } from "@/components/layout/app-shell";
 
@@ -17,9 +18,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "JobTrack — Modern Career & Application Tracker",
+  title: "JobTrack — Modern AI Career & Job Application Tracker",
   description:
-    "Platform SaaS modern untuk melacak lamaran kerja, analisis CV berbasis AI, dan manajemen karier profesional.",
+    "Platform SaaS modern untuk melacak lamaran kerja lintas profesi, analisis kecocokan CV dengan Gemini AI, dan AI CV Builder ATS-friendly.",
 };
 
 export default function RootLayout({
@@ -32,10 +33,12 @@ export default function RootLayout({
       lang="id"
       className={`${plusJakarta.variable} ${inter.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-slate-50 text-slate-900 font-sans">
-        <JobTrackProvider>
-          <AppShell>{children}</AppShell>
-        </JobTrackProvider>
+      <body className="min-h-full text-slate-900 font-sans">
+        <ToastProvider>
+          <JobTrackProvider>
+            <AppShell>{children}</AppShell>
+          </JobTrackProvider>
+        </ToastProvider>
       </body>
     </html>
   );

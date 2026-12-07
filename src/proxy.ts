@@ -44,7 +44,9 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isPublicRoute = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
+  const isPublicRoute =
+    pathname === "/" ||
+    PUBLIC_PATHS.some((p) => pathname.startsWith(p));
 
   if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone();
@@ -55,7 +57,7 @@ export async function proxy(request: NextRequest) {
 
   if (user && (pathname === "/login" || pathname === "/register")) {
     const url = request.nextUrl.clone();
-    url.pathname = "/";
+    url.pathname = "/dashboard";
     return NextResponse.redirect(url);
   }
 

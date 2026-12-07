@@ -16,6 +16,7 @@ import {
 } from "@/data/seed";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { useToast } from "@/components/ui/toast";
 
 interface JobTrackContextValue {
   jobs: JobApplication[];
@@ -62,6 +63,7 @@ function companyInitialsOf(name: string) {
 }
 
 export function JobTrackProvider({ children }: { children: React.ReactNode }) {
+  const { toast } = useToast();
   const [jobs, setJobs] = useState<JobApplication[]>(INITIAL_JOBS);
   const [activities, setActivities] =
     useState<ActivityItem[]>(INITIAL_ACTIVITIES);
@@ -256,6 +258,11 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
             ? "interview"
             : "applied",
     });
+    toast({
+      title: "Lamaran berhasil disimpan",
+      description: `${job.role} di ${job.company} masuk ke ${STATUS_LABELS[job.status]}.`,
+      variant: "success",
+    });
 
     if (supabaseUserId && isSupabaseConfigured()) {
       const supabase = createClient();
@@ -329,6 +336,12 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
             : "applied",
     });
 
+    toast({
+      title: `Dipindahkan ke ${STATUS_LABELS[status]}`,
+      description: `${target.role} — ${target.company}`,
+      variant: "info",
+    });
+
     if (supabaseUserId && isSupabaseConfigured()) {
       const supabase = createClient();
       supabase
@@ -343,6 +356,11 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
                 j.id === id ? { ...j, status: previousStatus } : j
               )
             );
+            toast({
+              title: "Gagal memperbarui status di database",
+              description: "Perubahan dikembalikan ke status sebelumnya.",
+              variant: "error",
+            });
           }
         });
     }
@@ -356,6 +374,11 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
         title: `Lamaran Dihapus — ${target.company}`,
         description: `${target.role} dihapus dari papan pelacak.`,
         type: "note",
+      });
+      toast({
+        title: "Lamaran dihapus",
+        description: `${target.role} — ${target.company}`,
+        variant: "info",
       });
     }
 

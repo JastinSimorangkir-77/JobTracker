@@ -66,7 +66,7 @@ export const INITIAL_JOBS: JobApplication[] = [
     status: "applied",
     priority: "High",
     matchScore: 86,
-    appliedDate: "2026-12-01",
+    appliedDate: "2026-11-25",
     nextStep: "Menunggu hasil review portofolio",
     notes: "Mengirimkan portofolio redesign aplikasi layanan pelanggan.",
     tags: ["Figma", "User Research", "Prototyping"],

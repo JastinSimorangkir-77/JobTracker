@@ -24,9 +24,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/components/ui/toast";
 import { UserProfile, WorkMode } from "@/types/jobtrack";
 
 export default function SettingsPage() {
+  const { toast } = useToast();
   const { profile, updateProfile, resetDemoData } = useJobTrack();
 
   const [draft, setDraft] = useState<UserProfile | null>(null);
@@ -48,6 +50,11 @@ export default function SettingsPage() {
     updateProfile(form);
     setDraft(null);
     setSavedBanner(true);
+    toast({
+      title: "Pengaturan profil disimpan",
+      description: "Perubahan telah diterapkan ke seluruh workspace.",
+      variant: "success",
+    });
     setTimeout(() => setSavedBanner(false), 3000);
   };
 

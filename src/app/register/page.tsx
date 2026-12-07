@@ -67,7 +67,7 @@ export default function RegisterPage() {
       }
 
       if (data.session) {
-        router.push("/");
+        router.push("/dashboard");
         router.refresh();
       } else {
         setSuccessMsg(

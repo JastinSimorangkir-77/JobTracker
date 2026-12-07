@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-background: #f8fafc;
+  --color-background: #f3f5fa;
   --color-foreground: #0f172a;
   --font-sans: var(--font-plus-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
@@ -9,7 +9,11 @@
 @layer base {
   html,
   body {
-    background-color: #f8fafc;
+    background-color: #f3f5fa;
+    background-image:
+      radial-gradient(ellipse 80% 45% at 20% -5%, rgba(79, 70, 229, 0.07), transparent 60%),
+      radial-gradient(ellipse 65% 40% at 92% 0%, rgba(16, 185, 129, 0.055), transparent 55%);
+    background-attachment: fixed;
     color: #0f172a;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
@@ -31,4 +35,9 @@
   ::-webkit-scrollbar-thumb:hover {
     background: #94a3b8;
   }
+}
+
+.bg-dot-pattern {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
 }

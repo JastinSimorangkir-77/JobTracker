@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 interface InterviewStep {
@@ -124,6 +125,7 @@ const INTERVIEW_STEPS: InterviewStep[] = [
 const INTERVIEW_STORAGE_KEY = "jobtrack_ai_interview_v1";
 
 export default function CVBuilderPage() {
+  const { toast } = useToast();
   const { updateCV, updateProfile, addActivity } = useJobTrack();
 
   const [stepIndex, setStepIndex] = useState(0);
@@ -200,6 +202,7 @@ export default function CVBuilderPage() {
 
   const showToast = (msg: string) => {
     setBanner(msg);
+    toast({ title: msg, variant: "success" });
     setTimeout(() => setBanner(null), 4000);
   };
 

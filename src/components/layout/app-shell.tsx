@@ -27,9 +27,9 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 const NAV_ITEMS = [
   {
-    href: "/",
+    href: "/dashboard",
     label: "Dashboard",
-    subtitle: "Ringkasan & Statistik",
+    subtitle: "Ringkasan & Analitik Lamaran",
     icon: LayoutDashboard,
   },
   {
@@ -67,12 +67,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
 
-  const isAuthPage =
+  const isStandalonePage =
+    pathname === "/" ||
     pathname === "/login" ||
     pathname === "/register" ||
     pathname.startsWith("/auth");
 
-  if (isAuthPage) {
+  if (isStandalonePage) {
     return <>{children}</>;
   }
 
@@ -100,7 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ).length;
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex text-slate-900">
       {/* Mobile Sidebar Backdrop */}
       {mobileOpen && (
         <div
@@ -124,7 +125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             collapsed ? "lg:justify-center lg:px-2" : "justify-between"
           )}
         >
-          <Link href="/" className="flex items-center gap-2.5 min-w-0">
+          <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm shadow-indigo-600/20">
               <Briefcase className="h-4.5 w-4.5" />
             </div>
