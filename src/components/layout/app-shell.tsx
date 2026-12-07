@@ -8,6 +8,7 @@ import {
   Briefcase,
   ChevronLeft,
   ChevronRight,
+  FilePenLine,
   KanbanSquare,
   LayoutDashboard,
   LogOut,
@@ -42,6 +43,12 @@ const NAV_ITEMS = [
     label: "CV & AI Matcher",
     subtitle: "Analisis CV & Generator Cover Letter",
     icon: Sparkles,
+  },
+  {
+    href: "/cv-builder",
+    label: "AI CV Builder",
+    subtitle: "Buat CV ATS-Friendly & Unduh PDF",
+    icon: FilePenLine,
   },
   {
     href: "/settings",
