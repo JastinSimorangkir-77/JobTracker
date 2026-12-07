@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -8,9 +8,10 @@ import {
   Copy,
   Download,
   FileText,
+  FileUp,
   Loader2,
+  Mail,
   Sparkles,
-  Upload,
   Wand2,
 } from "lucide-react";
 import { useJobTrack } from "@/context/jobtrack-context";
@@ -26,260 +27,254 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
+import { CircularScore } from "@/components/cv/circular-score";
 import { cn } from "@/lib/utils";
 
-const CROSS_INDUSTRY_KEYWORDS = [
-  "Project Management",
-  "Campaign Strategy",
-  "Data Analysis",
-  "Budgeting",
-  "Negotiation",
-  "Stakeholder Communication",
-  "CRM",
-  "Copywriting",
-  "Microsoft Excel",
-  "Public Speaking",
-  "Leadership",
-  "Financial Modeling",
-  "Forecasting",
-  "Recruitment",
-  "People Ops",
-  "Employee Relations",
-  "Operations",
-  "Supply Chain",
-  "Vendor Management",
-  "B2B Sales",
-  "Client Relations",
-  "SEO",
-  "Social Media",
-  "Figma",
-  "User Research",
-  "Next.js",
-  "TypeScript",
-  "React",
-  "SQL",
-  "Analytics",
-  "KPI",
-  "Risk Management",
-  "Compliance",
-  "Quality Assurance",
-];
-
-const STOPWORDS = new Set([
-  "kami", "yang", "untuk", "dengan", "atau", "dan", "dalam", "pada", "dari",
-  "sebagai", "memiliki", "mengelola", "mampu", "baik", "akan", "serta", "tahun",
-  "pengalaman", "bidang", "kerja", "tim", "produk", "perusahaan", "posisi",
-  "with", "and", "the", "for", "that", "this", "from", "have", "will", "your",
-  "team", "work", "experience", "years", "strong", "ability", "skills",
-]);
-
-function extractDynamicKeywords(jdText: string): string[] {
-  const jdLower = jdText.toLowerCase();
-  const dictMatches = CROSS_INDUSTRY_KEYWORDS.filter((kw) =>
-    jdLower.includes(kw.toLowerCase())
-  );
-
-  // Also extract capitalized multi-word or notable terms from the JD itself
-  const capitalizedMatches =
-    jdText.match(/\b[A-Z][a-zA-Z0-9+/&-]{2,}(?:\s+[A-Z][a-zA-Z0-9+/&-]{2,})?\b/g) ||
-    [];
-  const filteredDynamic = capitalizedMatches
-    .map((w) => w.trim())
-    .filter((w) => !STOPWORDS.has(w.toLowerCase()) && w.length >= 3);
-
-  const combined = Array.from(new Set([...dictMatches, ...filteredDynamic]));
-  return combined.slice(0, 14);
-}
-
-function analyzeCV(cvText: string, jdText: string) {
-  const cvLower = cvText.toLowerCase();
-  const extracted = extractDynamicKeywords(jdText);
-
-  const evalSet =
-    extracted.length >= 4 ? extracted : CROSS_INDUSTRY_KEYWORDS.slice(0, 10);
-
-  const matched = evalSet.filter((kw) => cvLower.includes(kw.toLowerCase()));
-  const missing = evalSet.filter((kw) => !cvLower.includes(kw.toLowerCase()));
-
-  const keywordRatio = evalSet.length > 0 ? matched.length / evalSet.length : 0.7;
-  const hasMetrics = /\d+%|\d+\+|\d+x/i.test(cvText);
-  const lengthScore = cvText.trim().length > 400 ? 15 : 8;
-  const metricBonus = hasMetrics ? 12 : 4;
-
-  const score = Math.min(
-    98,
-    Math.max(42, Math.round(keywordRatio * 73 + lengthScore + metricBonus))
-  );
-
-  const recommendations: string[] = [];
-  if (missing.length > 0) {
-    recommendations.push(
-      `Sertakan kata kunci yang relevan dengan lowongan: ${missing.slice(0, 3).join(", ")}.`
-    );
-  }
-  if (!hasMetrics) {
-    recommendations.push(
-      "Tambahkan metrik terukur (contoh: 'meningkatkan performa 35%') agar lebih menonjol di ATS."
-    );
-  } else {
-    recommendations.push(
-      "Metrik pencapaian terukur sudah terdeteksi dengan baik di pengalaman kerja Anda."
-    );
-  }
-  recommendations.push(
-    "Pastikan ringkasan profil menyebutkan peran target secara eksplisit di paragraf pertama."
-  );
-
-  return { score, matched, missing, recommendations };
+interface MatchResultState {
+  match_score: number;
+  matching_skills: string[];
+  missing_skills: string[];
+  improvement_tips: string[];
+  aiPowered?: boolean;
+  savedToApplication?: boolean;
 }
 
 export default function CVMatcherPage() {
-  const { cv, updateCV, jobs, profile, addActivity } = useJobTrack();
+  const { cv, updateCV, jobs, updateJob, profile, updateProfile, addActivity } =
+    useJobTrack();
 
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeTab, setActiveTab] = useState<"matcher" | "cover-letter">(
     "matcher"
   );
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [hasAnalyzed, setHasAnalyzed] = useState(true);
 
-  // Cover letter state
-  const [selectedJobId, setSelectedJobId] = useState<string>(
-    jobs[0]?.id || ""
+  // PDF Upload state
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [isParsingPdf, setIsParsingPdf] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+
+  // Job Matcher state
+  const [selectedApplicationId, setSelectedApplicationId] = useState<string>(
+    jobs[0]?.id || "custom"
   );
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [matchError, setMatchError] = useState<string | null>(null);
+  const [matchResult, setMatchResult] = useState<MatchResultState | null>(null);
+
+  // Cover Letter state
+  const [clJobId, setClJobId] = useState<string>(jobs[0]?.id || "custom");
   const [tone, setTone] = useState<"formal" | "enthusiastic" | "concise">(
     "formal"
   );
   const [language, setLanguage] = useState<"id" | "en">("id");
   const [isGenerating, setIsGenerating] = useState(false);
+  const [emailSubject, setEmailSubject] = useState("");
   const [coverLetter, setCoverLetter] = useState("");
+  const [clAiPowered, setClAiPowered] = useState<boolean | null>(null);
+  const [clError, setClError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const analysis = useMemo(
-    () => analyzeCV(cv.rawText, cv.jobDescription),
-    [cv.rawText, cv.jobDescription]
-  );
+  const selectedJob =
+    selectedApplicationId !== "custom"
+      ? jobs.find((j) => j.id === selectedApplicationId) || null
+      : null;
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const content = String(ev.target?.result || "");
-      if (content.trim()) {
+  const handleSelectApplication = (id: string) => {
+    setSelectedApplicationId(id);
+    if (id !== "custom") {
+      const found = jobs.find((j) => j.id === id);
+      if (found) {
         updateCV({
-          fileName: file.name,
-          lastUpdated: "Baru saja",
-          rawText: content,
+          targetJobTitle: `${found.role} — ${found.company}`,
+          jobDescription: found.jobDescription || cv.jobDescription,
         });
       }
-    };
-    reader.readAsText(file);
+    }
   };
 
-  const handleRunAnalysis = () => {
-    setIsAnalyzing(true);
-    setTimeout(() => {
-      setIsAnalyzing(false);
-      setHasAnalyzed(true);
-      addActivity({
-        title: "Analisis CV Selesai",
-        description: `Skor kecocokan ATS: ${analysis.score}% untuk ${cv.targetJobTitle}.`,
-        type: "cv",
+  const processUploadedFile = async (file: File) => {
+    setUploadStatus(null);
+    setIsParsingPdf(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await fetch("/api/cv/parse", {
+        method: "POST",
+        body: formData,
       });
-    }, 650);
-  };
+      const data = await res.json();
 
-  const handleAddKeywordToCV = (kw: string) => {
-    if (cv.rawText.toLowerCase().includes(kw.toLowerCase())) return;
-    updateCV({
-      rawText: `${cv.rawText.trim()}, ${kw}`,
-      lastUpdated: "Baru saja",
-    });
-  };
-
-  const handleGenerateCoverLetter = () => {
-    setIsGenerating(true);
-    const targetJob = jobs.find((j) => j.id === selectedJobId);
-    const companyName = targetJob?.company || "Perusahaan Impian";
-    const roleName = targetJob?.role || cv.targetJobTitle || "Posisi Target";
-    const topSkills = profile.skills.slice(0, 4).join(", ");
-
-    setTimeout(() => {
-      let generated = "";
-      if (language === "id") {
-        if (tone === "concise") {
-          generated = `Halo Tim Rekrutmen ${companyName},
-
-Saya ${profile.name}, seorang ${profile.headline} dengan keahlian di bidang ${topSkills}. Saya sangat tertarik melamar posisi ${roleName} di ${companyName}.
-
-${profile.bio} Saya yakin kombinasi pengalaman praktis dan kemampuan kolaborasi saya dapat memberikan kontribusi nyata bagi target tim ${companyName}.
-
-Terima kasih atas waktu dan pertimbangannya. Saya siap berdiskusi lebih lanjut.
-
-Salam hangat,
-${profile.name}
-${profile.email}`;
-        } else {
-          generated = `Yth. Tim Rekrutmen ${companyName},
-
-Dengan penuh antusiasme, saya mengajukan lamaran untuk posisi ${roleName} di ${companyName}. Sebagai ${profile.headline}, saya memiliki ketertarikan besar terhadap standar profesionalisme serta kontribusi ${companyName} di industrinya.
-
-${profile.bio} Keahlian utama yang siap saya bawa meliputi:
-• Penguasaan praktis di bidang ${topSkills} yang relevan dengan kebutuhan posisi ${roleName}.
-• Kemampuan analisis, manajemen prioritas, dan eksekusi target secara terukur.
-• Kolaborasi lintas divisi serta komunikasi yang jelas dengan berbagai pemangku kepentingan.
-
-${
-  tone === "enthusiastic"
-    ? `Budaya kerja kolaboratif dan visi pertumbuhan di ${companyName} sangat selaras dengan nilai profesional saya, dan saya bersemangat untuk turut berkontribusi sejak hari pertama.`
-    : `Saya percaya latar belakang pengalaman serta dedikasi saya terhadap kualitas kerja akan menjadi nilai tambah yang signifikan bagi ${companyName}.`
-}
-
-Terima kasih atas perhatian Bapak/Ibu. Saya menantikan kesempatan untuk berdiskusi lebih lanjut mengenai bagaimana saya dapat berkontribusi di ${companyName}.
-
-Hormat saya,
-${profile.name}
-${profile.email} | ${profile.location}`;
-        }
-      } else {
-        generated = `Dear ${companyName} Hiring Team,
-
-I am writing to express my strong interest in the ${roleName} position at ${companyName}. As a ${profile.headline} with strong capabilities in ${topSkills}, I admire ${companyName}'s commitment to excellence and impact.
-
-${profile.bio} Through my previous roles, I have consistently delivered measurable results, collaborated effectively across teams, and maintained high standards of execution.
-
-I would welcome the opportunity to bring my experience and dedication to ${companyName}. Thank you for your time and consideration.
-
-Best regards,
-${profile.name}
-${profile.email}`;
+      if (!res.ok) {
+        setUploadStatus({
+          type: "error",
+          message: data.error || "Gagal membaca file CV.",
+        });
+        return;
       }
 
-      setCoverLetter(generated);
-      setIsGenerating(false);
+      updateCV({
+        fileName: data.fileName || file.name,
+        lastUpdated: "Baru saja",
+        rawText: data.cvText,
+      });
+
+      if (Array.isArray(data.extractedSkills) && data.extractedSkills.length > 0) {
+        updateProfile({ skills: data.extractedSkills });
+      }
+
       addActivity({
-        title: `Cover Letter Dibuat — ${companyName}`,
-        description: `Draft cover letter untuk posisi ${roleName} berhasil digenerate.`,
+        title: `CV Diunggah — ${file.name}`,
+        description: `${data.extractedSkills?.length || 0} keahlian utama berhasil diekstrak${data.savedToSupabase ? " dan disimpan ke Supabase." : "."}`,
         type: "cv",
       });
-    }, 700);
+
+      setUploadStatus({
+        type: "success",
+        message: data.savedToSupabase
+          ? `CV "${file.name}" berhasil diekstrak dan disimpan ke profil Supabase Anda.`
+          : `CV "${file.name}" berhasil diekstrak (${data.extractedSkills?.length || 0} skill terdeteksi).`,
+      });
+    } catch {
+      setUploadStatus({
+        type: "error",
+        message: "Terjadi kesalahan jaringan saat memproses file PDF.",
+      });
+    } finally {
+      setIsParsingPdf(false);
+    }
+  };
+
+  const handleDropFile = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      processUploadedFile(file);
+    }
+  };
+
+  const handleRunAnalysis = async () => {
+    setMatchError(null);
+    if (!cv.rawText.trim() || !cv.jobDescription.trim()) {
+      setMatchError("Pastikan teks CV dan Deskripsi Lowongan sudah terisi.");
+      return;
+    }
+
+    setIsAnalyzing(true);
+    try {
+      const res = await fetch("/api/ai/match", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cvText: cv.rawText,
+          jobDescription: cv.jobDescription,
+          applicationId:
+            selectedApplicationId !== "custom" ? selectedApplicationId : null,
+          position: selectedJob?.role || cv.targetJobTitle,
+          companyName: selectedJob?.company || "",
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setMatchError(data.error || "Gagal menganalisis kecocokan CV.");
+        return;
+      }
+
+      setMatchResult(data);
+
+      // Sync score & feedback to Job Board immediately
+      if (selectedJob) {
+        updateJob(selectedJob.id, {
+          matchScore: data.match_score,
+          jobDescription: cv.jobDescription,
+          aiFeedback: Array.isArray(data.improvement_tips)
+            ? data.improvement_tips[0]
+            : undefined,
+        });
+      }
+
+      addActivity({
+        title: "Analisis Kecocokan AI Selesai",
+        description: `Skor ${data.match_score}% untuk ${selectedJob ? `${selectedJob.role} (${selectedJob.company})` : cv.targetJobTitle}.`,
+        type: "cv",
+      });
+    } catch {
+      setMatchError("Terjadi kesalahan saat menghubungi layanan AI.");
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleGenerateCoverLetter = async () => {
+    setClError(null);
+    setIsGenerating(true);
+
+    const targetJob =
+      clJobId !== "custom" ? jobs.find((j) => j.id === clJobId) || null : null;
+
+    try {
+      const res = await fetch("/api/ai/cover-letter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cvText: cv.rawText,
+          jobDescription: targetJob?.jobDescription || cv.jobDescription,
+          position: targetJob?.role || cv.targetJobTitle,
+          companyName: targetJob?.company || "Perusahaan Target",
+          applicantName: profile.name,
+          applicantEmail: profile.email,
+          language,
+          tone,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setClError(data.error || "Gagal membuat draf lamaran.");
+        return;
+      }
+
+      setEmailSubject(data.subject || "");
+      setCoverLetter(data.coverLetter || "");
+      setClAiPowered(Boolean(data.aiPowered));
+
+      addActivity({
+        title: `Draf Lamaran Dibuat — ${targetJob?.company || "Target"}`,
+        description: `Cover letter (${language === "id" ? "Indonesia" : "English"}) siap disalin.`,
+        type: "cv",
+      });
+    } catch {
+      setClError("Terjadi kesalahan saat menghubungi layanan AI.");
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const handleCopy = async () => {
     if (!coverLetter) return;
-    await navigator.clipboard.writeText(coverLetter);
+    const fullText = emailSubject
+      ? `Subject: ${emailSubject}\n\n${coverLetter}`
+      : coverLetter;
+    await navigator.clipboard.writeText(fullText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownloadTxt = () => {
     if (!coverLetter) return;
-    const blob = new Blob([coverLetter], { type: "text/plain;charset=utf-8" });
+    const fullText = emailSubject
+      ? `Subject: ${emailSubject}\n\n${coverLetter}`
+      : coverLetter;
+    const blob = new Blob([fullText], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Cover_Letter_${profile.name.replace(/\s+/g, "_")}.txt`;
+    a.download = `Lamaran_${profile.name.replace(/\s+/g, "_")}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -300,7 +295,7 @@ ${profile.email}`;
             )}
           >
             <Sparkles className="h-4 w-4 text-indigo-600" />
-            Analisis CV &amp; ATS Matcher
+            CV PDF &amp; AI Job Matcher
           </button>
           <button
             type="button"
@@ -312,15 +307,15 @@ ${profile.email}`;
                 : "text-slate-500 hover:text-slate-900"
             )}
           >
-            <Wand2 className="h-4 w-4 text-indigo-600" />
-            Generator Cover Letter
+            <Mail className="h-4 w-4 text-indigo-600" />
+            Generator Email &amp; Cover Letter
           </button>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-slate-500">
-          <FileText className="h-4 w-4 text-slate-400" />
+          <FileText className="h-4 w-4 text-indigo-600" />
           <span>
-            CV Aktif: <strong className="text-slate-800">{cv.fileName}</strong>
+            CV Utama: <strong className="text-slate-800">{cv.fileName}</strong>
           </span>
           <span>•</span>
           <span>Diperbarui {cv.lastUpdated}</span>
@@ -329,80 +324,199 @@ ${profile.email}`;
 
       {activeTab === "matcher" ? (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left Column: CV & Job Description Inputs */}
+          {/* Left Column: PDF Dropzone, Skills Summary & Job Description */}
           <div className="space-y-5 lg:col-span-7">
+            {/* Step 1: Drag & Drop PDF CV Upload */}
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
-                <div>
-                  <CardTitle>Konten CV Anda</CardTitle>
-                  <CardDescription>
-                    Unggah file teks (.txt/.md) atau edit langsung isi CV Anda.
-                  </CardDescription>
-                </div>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors">
-                  <Upload className="h-3.5 w-3.5 text-indigo-600" />
-                  Unggah CV
-                  <input
-                    type="file"
-                    accept=".txt,.md"
-                    className="hidden"
-                    onChange={handleFileUpload}
-                  />
-                </label>
+              <CardHeader>
+                <CardTitle>1. Upload &amp; Simpan CV Utama (PDF)</CardTitle>
+                <CardDescription>
+                  Unggah file CV PDF Anda sekali saja. Teks dan daftar skill
+                  otomatis diekstrak dan disimpan ke profil Anda.
+                </CardDescription>
               </CardHeader>
-              <CardContent>
-                <Textarea
-                  rows={10}
-                  value={cv.rawText}
-                  onChange={(e) =>
-                    updateCV({ rawText: e.target.value, lastUpdated: "Baru saja" })
-                  }
-                  className="font-mono text-xs leading-relaxed"
-                  placeholder="Tempelkan teks CV Anda di sini..."
-                />
+              <CardContent className="space-y-4">
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingFile(true);
+                  }}
+                  onDragLeave={() => setIsDraggingFile(false)}
+                  onDrop={handleDropFile}
+                  onClick={() => fileInputRef.current?.click()}
+                  className={cn(
+                    "flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-all cursor-pointer",
+                    isDraggingFile
+                      ? "border-indigo-500 bg-indigo-50/70"
+                      : "border-slate-200 bg-slate-50/60 hover:border-indigo-300 hover:bg-slate-50"
+                  )}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.txt,.md,application/pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) processUploadedFile(file);
+                      e.target.value = "";
+                    }}
+                  />
+                  {isParsingPdf ? (
+                    <>
+                      <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+                      <p className="mt-2.5 text-sm font-semibold text-slate-900">
+                        Mengekstrak teks PDF &amp; mendeteksi skill...
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Mohon tunggu sebentar
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                        <FileUp className="h-5 w-5" />
+                      </div>
+                      <p className="mt-2.5 text-sm font-semibold text-slate-900">
+                        Tarik &amp; lepas file CV PDF di sini, atau klik untuk memilih
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Mendukung PDF berbasis teks (.pdf), .txt, dan .md
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                {uploadStatus && (
+                  <div
+                    className={cn(
+                      "flex items-start gap-2 rounded-xl border p-3 text-xs",
+                      uploadStatus.type === "success"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : "border-rose-200 bg-rose-50 text-rose-700"
+                    )}
+                  >
+                    {uploadStatus.type === "success" ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+                    )}
+                    <span>{uploadStatus.message}</span>
+                  </div>
+                )}
+
+                {/* Detected Skills Summary */}
+                {profile.skills.length > 0 && (
+                  <div className="space-y-2 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
+                    <p className="text-xs font-semibold text-slate-700">
+                      Ringkasan Skill Terdeteksi dari CV ({profile.skills.length})
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {profile.skills.map((skill) => (
+                        <Badge key={skill} variant="default">
+                          {skill}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-slate-600">
+                    Teks CV Tersimpan (dapat disunting langsung)
+                  </label>
+                  <Textarea
+                    rows={7}
+                    value={cv.rawText}
+                    onChange={(e) =>
+                      updateCV({
+                        rawText: e.target.value,
+                        lastUpdated: "Baru saja",
+                      })
+                    }
+                    className="font-mono text-xs leading-relaxed"
+                    placeholder="Teks hasil ekstraksi PDF CV akan muncul di sini..."
+                  />
+                </div>
               </CardContent>
             </Card>
 
+            {/* Step 2: Job Description Input */}
             <Card>
               <CardHeader>
-                <CardTitle>Deskripsi Pekerjaan Target (Job Description)</CardTitle>
+                <CardTitle>2. Pilih Lamaran atau Tempel Deskripsi Lowongan</CardTitle>
                 <CardDescription>
-                  Tempel deskripsi lowongan untuk mencocokkan kata kunci ATS.
+                  Jika memilih lamaran dari Job Board, skor hasil AI otomatis
+                  disimpan ke kartu lamaran tersebut.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-slate-700">
-                    Judul Posisi Target
-                  </label>
-                  <Input
-                    value={cv.targetJobTitle}
-                    onChange={(e) => updateCV({ targetJobTitle: e.target.value })}
-                    placeholder="cth. Product Marketing Manager, Staff HR, Akuntan"
-                  />
+              <CardContent className="space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-700">
+                      Hubungkan dengan Lamaran di Job Board
+                    </label>
+                    <Select
+                      value={selectedApplicationId}
+                      onChange={(e) => handleSelectApplication(e.target.value)}
+                    >
+                      <option value="custom">
+                        — Lowongan Kustom (Paste Manual) —
+                      </option>
+                      {jobs.map((j) => (
+                        <option key={j.id} value={j.id}>
+                          {j.role} — {j.company}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-700">
+                      Judul Posisi Target
+                    </label>
+                    <Input
+                      value={cv.targetJobTitle}
+                      onChange={(e) =>
+                        updateCV({ targetJobTitle: e.target.value })
+                      }
+                      placeholder="cth. Product Marketing Manager, Staff HR, Akuntan"
+                    />
+                  </div>
                 </div>
+
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-slate-700">
-                    Kualifikasi &amp; Tanggung Jawab
+                    Deskripsi Lowongan Kerja (Job Description)
                   </label>
                   <Textarea
                     rows={7}
                     value={cv.jobDescription}
-                    onChange={(e) => updateCV({ jobDescription: e.target.value })}
-                    placeholder="Tempel deskripsi lowongan di sini..."
+                    onChange={(e) =>
+                      updateCV({ jobDescription: e.target.value })
+                    }
+                    placeholder="Tempelkan persyaratan & tanggung jawab lowongan di sini..."
                   />
                 </div>
+
+                {matchError && (
+                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
+                    <span>{matchError}</span>
+                  </div>
+                )}
+
                 <div className="flex justify-end pt-1">
                   <Button onClick={handleRunAnalysis} disabled={isAnalyzing}>
                     {isAnalyzing ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Menganalisis CV...
+                        Menganalisis dengan Gemini AI...
                       </>
                     ) : (
                       <>
                         <Sparkles className="h-4 w-4" />
-                        Analisis Kecocokan AI
+                        Analisis Kecocokan
                       </>
                     )}
                   </Button>
@@ -411,127 +525,134 @@ ${profile.email}`;
             </Card>
           </div>
 
-          {/* Right Column: ATS Score & Recommendations */}
+          {/* Right Column: Circular Progress Score & Skill Gap Analysis */}
           <div className="space-y-5 lg:col-span-5">
-            <Card>
+            <Card className="sticky top-24">
               <CardHeader>
-                <CardTitle>Skor Kecocokan ATS</CardTitle>
-                <CardDescription>
-                  Evaluasi otomatis berdasarkan kata kunci teknis &amp; struktur CV.
-                </CardDescription>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <CardTitle>Hasil Analisis Kecocokan AI</CardTitle>
+                    <CardDescription>
+                      Perbandingan CV Anda dengan kualifikasi lowongan target.
+                    </CardDescription>
+                  </div>
+                  {matchResult && (
+                    <Badge
+                      variant={matchResult.aiPowered ? "default" : "slate"}
+                    >
+                      {matchResult.aiPowered ? "Gemini 2.5 Flash" : "Mode Lokal"}
+                    </Badge>
+                  )}
+                </div>
               </CardHeader>
               <CardContent className="space-y-5">
-                {hasAnalyzed && (
+                {!matchResult ? (
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 py-12 px-6 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+                      <Sparkles className="h-5 w-5" />
+                    </div>
+                    <h4 className="mt-3 text-sm font-semibold text-slate-900">
+                      Siap Menganalisis CV Anda
+                    </h4>
+                    <p className="mt-1 text-xs text-slate-500 max-w-xs">
+                      Klik tombol <strong>Analisis Kecocokan</strong> untuk
+                      melihat skor ATS, skill yang cocok, skill yang kurang,
+                      serta 3 saran perbaikan konkret.
+                    </p>
+                  </div>
+                ) : (
                   <>
-                    <div className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
-                      <div>
-                        <span className="text-xs font-medium text-slate-500">
-                          Match Score
-                        </span>
-                        <div className="mt-1 flex items-baseline gap-2">
-                          <span
-                            className={cn(
-                              "text-4xl font-extrabold tracking-tight tabular-nums",
-                              analysis.score >= 80
-                                ? "text-emerald-600"
-                                : analysis.score >= 65
-                                  ? "text-indigo-600"
-                                  : "text-amber-600"
-                            )}
-                          >
-                            {analysis.score}%
-                          </span>
-                          <Badge
-                            variant={
-                              analysis.score >= 80
-                                ? "emerald"
-                                : analysis.score >= 65
-                                  ? "default"
-                                  : "amber"
-                            }
-                          >
-                            {analysis.score >= 80
-                              ? "Sangat Kuat"
-                              : analysis.score >= 65
-                                ? "Cukup Baik"
-                                : "Perlu Optimasi"}
-                          </Badge>
-                        </div>
-                      </div>
-                      <div className="text-right text-xs text-slate-500">
-                        <p className="font-semibold text-slate-900 tabular-nums">
-                          {analysis.matched.length} /{" "}
-                          {analysis.matched.length + analysis.missing.length}
+                    {/* Circular Progress Gauge */}
+                    <div className="flex flex-col sm:flex-row items-center gap-5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-5">
+                      <CircularScore score={matchResult.match_score} />
+                      <div className="text-center sm:text-left space-y-1.5">
+                        <Badge
+                          variant={
+                            matchResult.match_score >= 80
+                              ? "emerald"
+                              : matchResult.match_score >= 65
+                                ? "default"
+                                : "rose"
+                          }
+                        >
+                          {matchResult.match_score >= 80
+                            ? "Sangat Cocok"
+                            : matchResult.match_score >= 65
+                              ? "Cukup Cocok"
+                              : "Perlu Penyesuaian"}
+                        </Badge>
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                          <strong>{matchResult.matching_skills.length}</strong>{" "}
+                          skill cocok dan{" "}
+                          <strong>{matchResult.missing_skills.length}</strong>{" "}
+                          kata kunci penting perlu ditambahkan.
                         </p>
-                        <p>Kata kunci cocok</p>
+                        {matchResult.savedToApplication && (
+                          <p className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Skor tersimpan ke Job Board &amp; Supabase
+                          </p>
+                        )}
                       </div>
                     </div>
 
-                    <Progress
-                      value={analysis.score}
-                      className="h-2.5"
-                      indicatorClassName={
-                        analysis.score >= 80 ? "bg-emerald-500" : "bg-indigo-600"
-                      }
-                    />
-
-                    {/* Matched Keywords */}
+                    {/* Matching Skills (Green) */}
                     <div className="space-y-2">
                       <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                        Kata Kunci Terpenuhi ({analysis.matched.length})
+                        Skill Sesuai ({matchResult.matching_skills.length})
                       </h4>
                       <div className="flex flex-wrap gap-1.5">
-                        {analysis.matched.map((kw) => (
-                          <Badge key={kw} variant="emerald">
-                            {kw}
-                          </Badge>
-                        ))}
+                        {matchResult.matching_skills.length === 0 ? (
+                          <span className="text-xs text-slate-400">
+                            Belum ada skill cocok terdeteksi.
+                          </span>
+                        ) : (
+                          matchResult.matching_skills.map((skill) => (
+                            <Badge key={skill} variant="emerald">
+                              {skill}
+                            </Badge>
+                          ))
+                        )}
                       </div>
                     </div>
 
-                    {/* Missing Keywords */}
+                    {/* Missing Skills (Red) */}
                     <div className="space-y-2">
                       <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        <AlertCircle className="h-3.5 w-3.5 text-amber-500" />
-                        Kata Kunci Belum Ada ({analysis.missing.length})
+                        <AlertCircle className="h-3.5 w-3.5 text-rose-500" />
+                        Skill Belum Ada di CV ({matchResult.missing_skills.length})
                       </h4>
-                      {analysis.missing.length === 0 ? (
-                        <p className="text-xs text-emerald-600 font-medium">
-                          Semua kata kunci utama dari lowongan sudah ada di CV Anda!
-                        </p>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {analysis.missing.map((kw) => (
-                            <button
-                              key={kw}
-                              type="button"
-                              onClick={() => handleAddKeywordToCV(kw)}
-                              title="Klik untuk menambahkan ke CV"
-                              className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
-                            >
-                              + {kw}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                      <div className="flex flex-wrap gap-1.5">
+                        {matchResult.missing_skills.length === 0 ? (
+                          <span className="text-xs font-medium text-emerald-600">
+                            Semua kata kunci utama sudah tercakup di CV Anda!
+                          </span>
+                        ) : (
+                          matchResult.missing_skills.map((skill) => (
+                            <Badge key={skill} variant="rose">
+                              {skill}
+                            </Badge>
+                          ))
+                        )}
+                      </div>
                     </div>
 
-                    {/* Recommendations */}
+                    {/* 3 Concrete Improvement Tips */}
                     <div className="space-y-2.5 border-t border-slate-100 pt-4">
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        Rekomendasi AI
+                        3 Saran Konkret Penyesuaian CV
                       </h4>
                       <ul className="space-y-2">
-                        {analysis.recommendations.map((rec, i) => (
+                        {matchResult.improvement_tips.map((tip, i) => (
                           <li
                             key={i}
-                            className="flex items-start gap-2 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-700 leading-relaxed"
+                            className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3 text-xs text-slate-700 leading-relaxed"
                           >
-                            <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">
+                            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700">
                               {i + 1}
                             </span>
-                            <span>{rec}</span>
+                            <span>{tip}</span>
                           </li>
                         ))}
                       </ul>
@@ -543,35 +664,50 @@ ${profile.email}`;
           </div>
         </div>
       ) : (
-        /* Cover Letter Generator Tab */
+        /* Tab 2: Generator Email Lamaran & Cover Letter */
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <Card className="lg:col-span-5 h-fit">
             <CardHeader>
-              <CardTitle>Konfigurasi Cover Letter</CardTitle>
+              <CardTitle>Generator Email Lamaran &amp; Cover Letter</CardTitle>
               <CardDescription>
-                Sesuaikan target perusahaan, gaya bahasa, dan bahasa penulisan.
+                Susun surat lamaran ke HRD secara otomatis berdasarkan isi CV
+                utama dan posisi target.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-slate-700">
-                  Pilih Lamaran dari Job Board
+                  Pilih Posisi dari Job Board
                 </label>
                 <Select
-                  value={selectedJobId}
-                  onChange={(e) => setSelectedJobId(e.target.value)}
+                  value={clJobId}
+                  onChange={(e) => setClJobId(e.target.value)}
                 >
                   {jobs.map((j) => (
                     <option key={j.id} value={j.id}>
                       {j.role} — {j.company}
                     </option>
                   ))}
+                  <option value="custom">Posisi Target di CV Matcher</option>
                 </Select>
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-slate-700">
-                  Gaya Penulisan (Tone)
+                  Pilihan Bahasa
+                </label>
+                <Select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as "id" | "en")}
+                >
+                  <option value="id">Bahasa Indonesia</option>
+                  <option value="en">Bahasa Inggris (English)</option>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-700">
+                  Gaya Bahasa (Tone)
                 </label>
                 <Select
                   value={tone}
@@ -583,35 +719,16 @@ ${profile.email}`;
                 >
                   <option value="formal">Profesional &amp; Tegas</option>
                   <option value="enthusiastic">Antusias &amp; Kolaboratif</option>
-                  <option value="concise">Ringkas (Gaya Startup)</option>
+                  <option value="concise">Ringkas (Siap Kirim Email)</option>
                 </Select>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-700">
-                  Bahasa
-                </label>
-                <Select
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value as "id" | "en")}
-                >
-                  <option value="id">Bahasa Indonesia</option>
-                  <option value="en">English (International)</option>
-                </Select>
-              </div>
-
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3 text-xs text-slate-600">
-                <p className="font-medium text-slate-800">
-                  Keahlian yang akan disorot:
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {profile.skills.slice(0, 5).map((s) => (
-                    <Badge key={s} variant="outline">
-                      {s}
-                    </Badge>
-                  ))}
+              {clError && (
+                <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
+                  <span>{clError}</span>
                 </div>
-              </div>
+              )}
 
               <Button
                 className="w-full"
@@ -621,12 +738,12 @@ ${profile.email}`;
                 {isGenerating ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Menyusun Cover Letter...
+                    Menyusun Draf Lamaran...
                   </>
                 ) : (
                   <>
                     <Wand2 className="h-4 w-4" />
-                    Generate Cover Letter
+                    Buat Draf Lamaran
                   </>
                 )}
               </Button>
@@ -634,11 +751,18 @@ ${profile.email}`;
           </Card>
 
           <Card className="lg:col-span-7">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 gap-3">
               <div>
-                <CardTitle>Hasil Draft Cover Letter</CardTitle>
+                <div className="flex items-center gap-2">
+                  <CardTitle>Draf Email &amp; Cover Letter</CardTitle>
+                  {clAiPowered !== null && (
+                    <Badge variant={clAiPowered ? "default" : "slate"}>
+                      {clAiPowered ? "Gemini 2.5 Flash" : "Template Lokal"}
+                    </Badge>
+                  )}
+                </div>
                 <CardDescription>
-                  Anda dapat menyunting langsung teks di bawah sebelum menyalinnya.
+                  Sunting langsung subjek atau isi surat, lalu salin sekali klik.
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2">
@@ -657,7 +781,7 @@ ${profile.email}`;
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
-                      Salin
+                      Copy Teks
                     </>
                   )}
                 </Button>
@@ -673,26 +797,43 @@ ${profile.email}`;
                 </Button>
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-3.5">
               {coverLetter ? (
-                <Textarea
-                  rows={16}
-                  value={coverLetter}
-                  onChange={(e) => setCoverLetter(e.target.value)}
-                  className="text-sm leading-relaxed"
-                />
+                <>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-600">
+                      Subjek Email
+                    </label>
+                    <Input
+                      value={emailSubject}
+                      onChange={(e) => setEmailSubject(e.target.value)}
+                      placeholder="Subjek email lamaran..."
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-600">
+                      Isi Email / Cover Letter
+                    </label>
+                    <Textarea
+                      rows={15}
+                      value={coverLetter}
+                      onChange={(e) => setCoverLetter(e.target.value)}
+                      className="text-sm leading-relaxed"
+                    />
+                  </div>
+                </>
               ) : (
-                <div className="flex h-[340px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center">
+                <div className="flex h-[350px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center">
                   <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                    <Wand2 className="h-5 w-5" />
+                    <Mail className="h-5 w-5" />
                   </div>
                   <h4 className="mt-3 text-sm font-semibold text-slate-900">
-                    Siap Membuat Cover Letter Personal
+                    Siap Menyusun Draf Email Lamaran
                   </h4>
                   <p className="mt-1 max-w-sm text-xs text-slate-500">
-                    Pilih posisi target di sebelah kiri lalu klik{" "}
-                    <strong>Generate Cover Letter</strong> untuk membuat surat
-                    lamaran yang terstruktur rapi.
+                    Pilih lamaran &amp; bahasa di sebelah kiri, lalu klik{" "}
+                    <strong>Buat Draf Lamaran</strong> untuk menghasilkan email
+                    HRD yang personal berbasis CV Anda.
                   </p>
                 </div>
               )}
