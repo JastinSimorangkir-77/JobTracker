@@ -72,6 +72,80 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
 
+    async function loadUserData(userId: string, userEmail?: string, metaName?: string) {
+      if (!isSupabaseConfigured()) return;
+      const supabase = createClient();
+      setSupabaseUserId(userId);
+
+      const [{ data: profileRow }, { data: appRows }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("*")
+          .eq("user_id", userId)
+          .maybeSingle(),
+        supabase
+          .from("applications")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
+      ]);
+
+      if (!active) return;
+
+      if (profileRow) {
+        setProfile((prev) => ({
+          ...prev,
+          name:
+            profileRow.full_name ||
+            metaName ||
+            userEmail?.split("@")[0] ||
+            prev.name,
+          email: userEmail || prev.email,
+          targetRole: profileRow.target_role || prev.targetRole,
+          skills:
+            Array.isArray(profileRow.extracted_skills) &&
+            profileRow.extracted_skills.length > 0
+              ? profileRow.extracted_skills
+              : prev.skills,
+        }));
+        if (profileRow.cv_text) {
+          setCV((prev) => ({
+            ...prev,
+            rawText: profileRow.cv_text,
+            targetJobTitle: profileRow.target_role || prev.targetJobTitle,
+          }));
+        }
+      } else {
+        setProfile((prev) => ({
+          ...prev,
+          name: metaName || userEmail?.split("@")[0] || prev.name,
+          email: userEmail || prev.email,
+        }));
+      }
+
+      if (Array.isArray(appRows)) {
+        const mapped: JobApplication[] = appRows.map((row) => ({
+          id: row.id,
+          role: row.position,
+          company: row.company_name,
+          companyInitials: companyInitialsOf(row.company_name),
+          companyColor:
+            COMPANY_COLORS[row.company_name.length % COMPANY_COLORS.length],
+          location: row.location || "Remote",
+          workMode: "Remote",
+          salary: row.salary_range || "Kompetitif",
+          status: (row.status as JobStatus) || "wishlist",
+          priority: "Medium",
+          matchScore: row.match_score ?? 0,
+          appliedDate: row.applied_date || "",
+          notes: row.notes || undefined,
+          url: row.job_url || undefined,
+          tags: [],
+        }));
+        setJobs(mapped);
+      }
+    }
+
     async function hydrate() {
       if (isSupabaseConfigured()) {
         try {
@@ -81,70 +155,11 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
           } = await supabase.auth.getUser();
 
           if (user && active) {
-            setSupabaseUserId(user.id);
-
-            const [{ data: profileRow }, { data: appRows }] = await Promise.all([
-              supabase
-                .from("profiles")
-                .select("*")
-                .eq("user_id", user.id)
-                .maybeSingle(),
-              supabase
-                .from("applications")
-                .select("*")
-                .eq("user_id", user.id)
-                .order("created_at", { ascending: false }),
-            ]);
-
-            if (profileRow && active) {
-              setProfile((prev) => ({
-                ...prev,
-                name:
-                  profileRow.full_name ||
-                  user.user_metadata?.full_name ||
-                  user.email?.split("@")[0] ||
-                  prev.name,
-                email: user.email || prev.email,
-                targetRole: profileRow.target_role || prev.targetRole,
-                skills:
-                  Array.isArray(profileRow.extracted_skills) &&
-                  profileRow.extracted_skills.length > 0
-                    ? profileRow.extracted_skills
-                    : prev.skills,
-              }));
-              if (profileRow.cv_text) {
-                setCV((prev) => ({
-                  ...prev,
-                  rawText: profileRow.cv_text,
-                  targetJobTitle: profileRow.target_role || prev.targetJobTitle,
-                }));
-              }
-            }
-
-            if (Array.isArray(appRows) && active) {
-              const mapped: JobApplication[] = appRows.map((row) => ({
-                id: row.id,
-                role: row.position,
-                company: row.company_name,
-                companyInitials: companyInitialsOf(row.company_name),
-                companyColor:
-                  COMPANY_COLORS[
-                    row.company_name.length % COMPANY_COLORS.length
-                  ],
-                location: row.location || "Remote",
-                workMode: "Remote",
-                salary: row.salary_range || "Kompetitif",
-                status: (row.status as JobStatus) || "wishlist",
-                priority: "Medium",
-                matchScore: row.match_score ?? 0,
-                appliedDate: row.applied_date || "",
-                notes: row.notes || undefined,
-                url: row.job_url || undefined,
-                tags: [],
-              }));
-              setJobs(mapped);
-            }
-
+            await loadUserData(
+              user.id,
+              user.email,
+              user.user_metadata?.full_name || user.user_metadata?.name
+            );
             if (active) setIsHydrated(true);
             return;
           }
@@ -172,8 +187,31 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
     }
 
     hydrate();
+
+    let unsubscribe: (() => void) | undefined;
+    if (isSupabaseConfigured()) {
+      const supabase = createClient();
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (!active) return;
+        if (session?.user) {
+          loadUserData(
+            session.user.id,
+            session.user.email,
+            session.user.user_metadata?.full_name ||
+              session.user.user_metadata?.name
+          );
+        } else {
+          setSupabaseUserId(null);
+        }
+      });
+      unsubscribe = () => subscription.unsubscribe();
+    }
+
     return () => {
       active = false;
+      unsubscribe?.();
     };
   }, []);
 
