@@ -89,12 +89,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const activeNav =
     NAV_ITEMS.find((item) => item.href === pathname) || NAV_ITEMS[0];
 
-  const initials = profile.name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const initials =
+    profile.name
+      .split(" ")
+      .filter(Boolean)
+      .map((n) => n[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "U";
 
   const activeCount = jobs.filter(
     (j) => j.status === "applied" || j.status === "interview"
@@ -347,10 +349,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
               <div className="hidden md:flex flex-col text-left">
                 <span className="text-xs font-semibold text-slate-900 leading-none">
-                  {profile.name}
+                  {profile.name || "Pengguna Baru"}
                 </span>
                 <span className="text-[11px] text-slate-500 mt-0.5 leading-none max-w-[120px] truncate">
-                  {profile.headline}
+                  {profile.headline || "Lengkapi profil"}
                 </span>
               </div>
             </Link>

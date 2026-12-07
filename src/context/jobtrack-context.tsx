@@ -432,11 +432,78 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
   };
 
   const resetDemoData = () => {
-    setJobs(INITIAL_JOBS);
-    setActivities(INITIAL_ACTIVITIES);
-    setProfile(INITIAL_PROFILE);
-    setCV(INITIAL_CV);
-    localStorage.removeItem(STORAGE_KEY);
+    const emptyProfile: UserProfile = {
+      name: supabaseUserId ? profile.name : "",
+      email: supabaseUserId ? profile.email : "",
+      headline: "",
+      location: "",
+      targetRole: "",
+      expectedSalary: "",
+      workPreference: "Remote",
+      bio: "",
+      skills: [],
+      notifications: {
+        interviewReminder: true,
+        weeklyDigest: true,
+        aiMatchAlerts: true,
+        applicationUpdates: false,
+      },
+    };
+    const emptyCV: CVState = {
+      fileName: "Belum ada CV",
+      lastUpdated: "-",
+      rawText: "",
+      targetJobTitle: "",
+      jobDescription: "",
+    };
+
+    setJobs([]);
+    setActivities([]);
+    setProfile(emptyProfile);
+    setCV(emptyCV);
+
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          jobs: [],
+          activities: [],
+          profile: emptyProfile,
+          cv: emptyCV,
+        })
+      );
+      localStorage.removeItem("jobtrack_ai_interview_v1");
+      localStorage.removeItem("jobtrack_cv_builder_v1");
+    } catch {
+      // Ignore storage error
+    }
+
+    if (supabaseUserId && isSupabaseConfigured()) {
+      const supabase = createClient();
+      supabase
+        .from("applications")
+        .delete()
+        .eq("user_id", supabaseUserId)
+        .then();
+      supabase
+        .from("profiles")
+        .upsert(
+          {
+            user_id: supabaseUserId,
+            target_role: "",
+            cv_text: "",
+            extracted_skills: [],
+          },
+          { onConflict: "user_id" }
+        )
+        .then();
+    }
+
+    toast({
+      title: "Semua data demo berhasil dihapus",
+      description: "Workspace sekarang kosong dan siap Anda isi sendiri.",
+      variant: "info",
+    });
   };
 
   return (

@@ -119,7 +119,8 @@ export default function DashboardPage() {
             </span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Selamat datang kembali, {profile.name.split(" ")[0]}
+            Selamat datang kembali,{" "}
+            {profile.name.trim() ? profile.name.split(" ")[0] : "Pengguna"}
           </h2>
           <p className="text-sm text-slate-500">
             Saat ini Anda melacak{" "}

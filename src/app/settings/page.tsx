@@ -72,12 +72,14 @@ export default function SettingsPage() {
     }));
   };
 
-  const initials = form.name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const initials =
+    form.name
+      .split(" ")
+      .filter(Boolean)
+      .map((n) => n[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "U";
 
   return (
     <form onSubmit={handleSave} className="space-y-6 max-w-4xl">
@@ -330,19 +332,23 @@ export default function SettingsPage() {
       <Card>
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <CardTitle>Manajemen Data Workspace</CardTitle>
+            <CardTitle>Kosongkan Data Workspace</CardTitle>
             <CardDescription>
-              Kembalikan seluruh data lamaran, CV, dan profil ke data demo awal.
+              Hapus seluruh data lamaran, aktivitas, CV, dan skill demo agar
+              workspace menjadi kosong dan siap Anda isi sendiri.
             </CardDescription>
           </div>
           <Button
             type="button"
             variant="outline"
-            onClick={resetDemoData}
+            onClick={() => {
+              resetDemoData();
+              setDraft(null);
+            }}
             className="gap-2 text-rose-600 hover:bg-rose-50 hover:text-rose-700 border-rose-200 self-start sm:self-center"
           >
             <RotateCcw className="h-4 w-4" />
-            Reset Data Demo
+            Reset &amp; Kosongkan Data
           </Button>
         </CardHeader>
       </Card>
