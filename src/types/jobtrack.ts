@@ -1,6 +1,7 @@
 export type JobStatus =
   | "wishlist"
   | "applied"
+  | "test"
   | "interview"
   | "offer"
   | "rejected";
@@ -23,6 +24,8 @@ export interface JobApplication {
   appliedDate: string;
   nextStep?: string;
   notes?: string;
+  jobDescription?: string;
+  aiFeedback?: string;
   url?: string;
   tags: string[];
 }

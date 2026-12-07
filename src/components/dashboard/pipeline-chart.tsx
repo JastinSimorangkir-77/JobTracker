@@ -16,7 +16,7 @@ const PIPELINE_META: {
   status: JobStatus;
   label: string;
   barColor: string;
-  badgeVariant: "slate" | "default" | "amber" | "emerald" | "rose";
+  badgeVariant: "slate" | "default" | "sky" | "amber" | "emerald" | "rose";
 }[] = [
   {
     status: "wishlist",
@@ -26,9 +26,15 @@ const PIPELINE_META: {
   },
   {
     status: "applied",
-    label: "Dilamar",
+    label: "Applied",
     barColor: "bg-indigo-600",
     badgeVariant: "default",
+  },
+  {
+    status: "test",
+    label: "Psikotes / Tes",
+    barColor: "bg-sky-500",
+    badgeVariant: "sky",
   },
   {
     status: "interview",
@@ -38,7 +44,7 @@ const PIPELINE_META: {
   },
   {
     status: "offer",
-    label: "Offer",
+    label: "Offering",
     barColor: "bg-emerald-500",
     badgeVariant: "emerald",
   },

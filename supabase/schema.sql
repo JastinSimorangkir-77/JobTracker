@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS public.applications (
   location TEXT NOT NULL DEFAULT 'Remote',
   salary_range TEXT NOT NULL DEFAULT 'Kompetitif',
   job_url TEXT,
-  status TEXT NOT NULL DEFAULT 'wishlist' CHECK (status IN ('wishlist', 'applied', 'interview', 'offer', 'rejected')),
+  status TEXT NOT NULL DEFAULT 'wishlist' CHECK (status IN ('wishlist', 'applied', 'test', 'interview', 'offer', 'rejected')),
   job_description TEXT,
   match_score INTEGER NOT NULL DEFAULT 0 CHECK (match_score >= 0 AND match_score <= 100),
   ai_feedback TEXT,

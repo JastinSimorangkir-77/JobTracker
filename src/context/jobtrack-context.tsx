@@ -47,9 +47,10 @@ const JobTrackContext = createContext<JobTrackContextValue | null>(null);
 
 const STATUS_LABELS: Record<JobStatus, string> = {
   wishlist: "Wishlist",
-  applied: "Dilamar",
+  applied: "Applied",
+  test: "Psikotes / Tes",
   interview: "Interview",
-  offer: "Offer",
+  offer: "Offering",
   rejected: "Ditolak",
 };
 
@@ -139,6 +140,8 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
           matchScore: row.match_score ?? 0,
           appliedDate: row.applied_date || "",
           notes: row.notes || undefined,
+          jobDescription: row.job_description || undefined,
+          aiFeedback: row.ai_feedback || undefined,
           url: row.job_url || undefined,
           tags: [],
         }));
@@ -309,6 +312,9 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
   const moveJobStatus = (id: string, status: JobStatus) => {
     const target = jobs.find((j) => j.id === id);
     if (!target || target.status === status) return;
+    const previousStatus = target.status;
+
+    // Optimistic UI update
     setJobs((prev) =>
       prev.map((j) => (j.id === id ? { ...j, status } : j))
     );
@@ -318,14 +324,27 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
       type:
         status === "offer"
           ? "offer"
-          : status === "interview"
+          : status === "interview" || status === "test"
             ? "interview"
             : "applied",
     });
 
     if (supabaseUserId && isSupabaseConfigured()) {
       const supabase = createClient();
-      supabase.from("applications").update({ status }).eq("id", id).then();
+      supabase
+        .from("applications")
+        .update({ status })
+        .eq("id", id)
+        .then(({ error }) => {
+          if (error) {
+            // Rollback optimistic update if database write fails
+            setJobs((prev) =>
+              prev.map((j) =>
+                j.id === id ? { ...j, status: previousStatus } : j
+              )
+            );
+          }
+        });
     }
   };
 

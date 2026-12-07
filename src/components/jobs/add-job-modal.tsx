@@ -44,6 +44,7 @@ export function AddJobModal({
   const [statusOverride, setStatusOverride] = useState<JobStatus | null>(null);
   const status = statusOverride ?? defaultStatus;
   const [priority, setPriority] = useState<Priority>("High");
+  const [url, setUrl] = useState("");
   const [tagsInput, setTagsInput] = useState("Manajemen Proyek, Komunikasi");
   const [notes, setNotes] = useState("");
 
@@ -71,6 +72,7 @@ export function AddJobModal({
       priority,
       matchScore: Math.floor(78 + Math.random() * 18),
       appliedDate: new Date().toISOString().split("T")[0],
+      url: url.trim() || undefined,
       notes: notes.trim() || undefined,
       tags: tagsInput
         .split(",")
@@ -82,6 +84,7 @@ export function AddJobModal({
     setRole("");
     setCompany("");
     setSalary("");
+    setUrl("");
     setNotes("");
     setStatusOverride(null);
     onOpenChange(false);
@@ -156,9 +159,10 @@ export function AddJobModal({
                 onChange={(e) => setStatusOverride(e.target.value as JobStatus)}
               >
                 <option value="wishlist">Wishlist</option>
-                <option value="applied">Dilamar</option>
+                <option value="applied">Applied</option>
+                <option value="test">Psikotes / Tes</option>
                 <option value="interview">Interview</option>
-                <option value="offer">Offer</option>
+                <option value="offer">Offering</option>
                 <option value="rejected">Ditolak</option>
               </Select>
             </div>
@@ -190,15 +194,28 @@ export function AddJobModal({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700">
-              Tags Keahlian (pisahkan dengan koma)
-            </label>
-            <Input
-              placeholder="Manajemen Proyek, Excel, Negosiasi, Desain..."
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-700">
+                Tags Keahlian (pisahkan koma)
+              </label>
+              <Input
+                placeholder="Manajemen Proyek, Excel, Negosiasi..."
+                value={tagsInput}
+                onChange={(e) => setTagsInput(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-700">
+                URL Lowongan (opsional)
+              </label>
+              <Input
+                type="url"
+                placeholder="https://linkedin.com/jobs/..."
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+              />
+            </div>
           </div>
 
           <div className="space-y-1.5">
