@@ -57,7 +57,7 @@ export function StatsCards({
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">
-                Total Lamaran Terlacak
+                Total Lamaran Terkirim
               </span>
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
                 <Briefcase className="h-4 w-4" />
@@ -65,15 +65,14 @@ export function StatsCards({
             </div>
             <div className="mt-3 flex items-baseline gap-2.5">
               <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                {totalJobs}
+                {appliedOrBeyond}
               </span>
-              <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-emerald-600">
-                <ArrowUpRight className="h-3.5 w-3.5" />
-                +3 minggu ini
+              <span className="inline-flex items-center gap-0.5 text-xs font-medium text-slate-500">
+                dari {totalJobs} total
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-400">
-              {appliedOrBeyond} sudah dikirim ke perusahaan
+              {totalJobs - appliedOrBeyond} tersimpan di Wishlist
             </p>
           </CardContent>
         </Card>
@@ -91,7 +90,7 @@ export function StatsCards({
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">
-                Tingkat Respons &amp; Interview
+                Rasio Panggilan Interview
               </span>
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
                 <TrendingUp className="h-4 w-4" />
@@ -103,11 +102,11 @@ export function StatsCards({
               </span>
               <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-emerald-600">
                 <ArrowUpRight className="h-3.5 w-3.5" />
-                Di atas rata-rata
+                {interviewCount} aktif
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-400">
-              {interviewCount} tahap interview sedang berjalan
+              Persentase lolos ke tahap tes / interview
             </p>
           </CardContent>
         </Card>
@@ -125,7 +124,7 @@ export function StatsCards({
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">
-                Penawaran (Offer)
+                Total Offering
               </span>
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
                 <CheckCircle2 className="h-4 w-4" />
@@ -158,7 +157,7 @@ export function StatsCards({
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">
-                Rata-rata AI Match Score
+                Rata-rata Skor Kecocokan CV
               </span>
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
                 <Target className="h-4 w-4" />

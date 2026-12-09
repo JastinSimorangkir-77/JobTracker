@@ -275,6 +275,7 @@ export function JobTrackProvider({ children }: { children: React.ReactNode }) {
           location: job.location,
           salary_range: job.salary,
           job_url: job.url || null,
+          job_description: job.jobDescription || null,
           status: job.status,
           match_score: job.matchScore,
           applied_date: job.appliedDate,

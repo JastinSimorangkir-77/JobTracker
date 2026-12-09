@@ -8,6 +8,7 @@ import {
   Briefcase,
   ChevronLeft,
   ChevronRight,
+  Compass,
   FilePenLine,
   KanbanSquare,
   LayoutDashboard,
@@ -37,6 +38,12 @@ const NAV_ITEMS = [
     label: "Job Board",
     subtitle: "Kanban Pelacak Lamaran",
     icon: KanbanSquare,
+  },
+  {
+    href: "/job-finder",
+    label: "Cari Lowongan AI",
+    subtitle: "Rekomendasi Lowongan LinkedIn dari CV",
+    icon: Compass,
   },
   {
     href: "/cv-matcher",

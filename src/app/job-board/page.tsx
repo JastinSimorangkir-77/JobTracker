@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   DndContext,
   DragEndEvent,
@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { AddJobModal } from "@/components/jobs/add-job-modal";
 import {
   KanbanColumn,
@@ -67,7 +68,8 @@ const COLUMNS: KanbanColumnMeta[] = [
 ];
 
 export default function JobBoardPage() {
-  const { jobs, moveJobStatus, updateJob, deleteJob } = useJobTrack();
+  const { jobs, isHydrated, moveJobStatus, updateJob, deleteJob } =
+    useJobTrack();
 
   const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
   const [searchQuery, setSearchQuery] = useState("");
@@ -81,6 +83,21 @@ export default function JobBoardPage() {
   const [addDefaultStatus, setAddDefaultStatus] =
     useState<JobStatus>("wishlist");
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active || typeof window === "undefined") return;
+      const params = new URLSearchParams(window.location.search);
+      const jobParam = params.get("job");
+      if (jobParam) {
+        setSelectedJobId(jobParam);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Require 6px movement before starting drag so normal clicks open the detail drawer
   const sensors = useSensors(
@@ -133,6 +150,26 @@ export default function JobBoardPage() {
   const activeJobInDrawer = selectedJobId
     ? jobs.find((j) => j.id === selectedJobId) || null
     : null;
+
+  if (!isHydrated) {
+    return (
+      <div className="space-y-5">
+        <Skeleton className="h-16 w-full rounded-2xl" />
+        <div className="flex gap-4 overflow-x-auto pb-4">
+          {COLUMNS.map((col) => (
+            <div
+              key={col.id}
+              className="w-[290px] shrink-0 space-y-3 rounded-2xl border border-slate-200/80 bg-slate-100/60 p-3"
+            >
+              <Skeleton className="h-6 w-32" />
+              <Skeleton className="h-28 w-full rounded-xl" />
+              <Skeleton className="h-28 w-full rounded-xl" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">

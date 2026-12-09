@@ -8,11 +8,13 @@ import {
   ArrowRight,
   BellRing,
   Clock,
+  Copy,
+  ExternalLink,
   FilePenLine,
-  Mail,
   Sparkles,
 } from "lucide-react";
 import { useJobTrack } from "@/context/jobtrack-context";
+import { useToast } from "@/components/ui/toast";
 import {
   Card,
   CardContent,
@@ -35,8 +37,28 @@ function daysSince(dateStr: string, nowMs: number): number {
 }
 
 export default function DashboardPage() {
+  const { toast } = useToast();
   const { jobs, activities, profile, isHydrated } = useJobTrack();
   const [nowMs, setNowMs] = useState<number>(0);
+
+  const handleCopyFollowUp = async (role: string, company: string) => {
+    const sender = profile.name.trim() || "Pelamar";
+    const msg = `Yth. Tim Rekrutmen ${company},\n\nSaya ${sender} ingin menanyakan perkembangan terbaru mengenai lamaran saya untuk posisi ${role}. Saya masih sangat antusias untuk dapat berkontribusi di ${company} dan siap mengikuti tahap seleksi berikutnya.\n\nTerima kasih atas waktu dan perhatian Bapak/Ibu.\n\nHormat saya,\n${sender}`;
+    try {
+      await navigator.clipboard.writeText(msg);
+      toast({
+        title: "Pesan follow-up disalin",
+        description: `Siap dikirim ke HRD ${company} untuk posisi ${role}.`,
+        variant: "success",
+      });
+    } catch {
+      toast({
+        title: "Gagal menyalin pesan",
+        description: "Izinkan akses clipboard pada browser Anda.",
+        variant: "error",
+      });
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -182,10 +204,10 @@ export default function DashboardPage() {
                 <BellRing className="h-4 w-4" />
               </div>
               <div>
-                <CardTitle>Pengingat Follow-up (&gt; 7 Hari di Applied)</CardTitle>
+                <CardTitle>Perlu Follow-Up</CardTitle>
                 <CardDescription>
-                  Lamaran yang belum bergerak lebih dari 7 hari—disarankan kirim
-                  pesan follow-up ke HRD.
+                  Lamaran berstatus Applied yang sudah lewat 7 hari tanpa
+                  pembaruan.
                 </CardDescription>
               </div>
             </div>
@@ -233,12 +255,29 @@ export default function DashboardPage() {
                       </p>
                     </div>
                   </div>
-                  <Link href="/job-board" className="self-end sm:self-center">
-                    <Button variant="outline" size="sm" className="gap-1.5 bg-white">
-                      <Mail className="h-3.5 w-3.5 text-indigo-600" />
-                      Tindak Lanjut
+                  <div className="flex flex-wrap items-center gap-2 self-end sm:self-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleCopyFollowUp(job.role, job.company)}
+                      className="gap-1.5 bg-white"
+                    >
+                      <Copy className="h-3.5 w-3.5 text-indigo-600" />
+                      Salin Follow-Up
                     </Button>
-                  </Link>
+                    <Link href={`/job-board?job=${job.id}`}>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5 bg-white"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5 text-slate-600" />
+                        Detail
+                      </Button>
+                    </Link>
+                  </div>
                 </div>
               ))
             )}
