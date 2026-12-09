@@ -5,6 +5,8 @@ import {
   safeParseJson,
 } from "@/lib/ai/gemini";
 
+export type SearchScope = "indonesia" | "global_remote";
+
 export interface FoundJobItem {
   id: string;
   title: string;
@@ -28,6 +30,7 @@ export interface PortalSearchCard {
   location: string;
   url: string;
   tip: string;
+  matchScore: number;
   isRemote?: boolean;
 }
 
@@ -50,23 +53,6 @@ function toSlug(input: string): string {
     .replace(/[^a-z0-9\s-]/g, " ")
     .trim()
     .replace(/\s+/g, "-");
-}
-
-function detectCountryCode(location: string): string {
-  const lower = location.toLowerCase();
-  if (
-    /indonesia|jakarta|bandung|surabaya|yogyakarta|jogja|bali|denpasar|medan|semarang|tangerang|bekasi|bogor|depok|makassar|palembang|malang|batam|pekanbaru|solo|surakarta|sleman|cikarang|karawang|balikpapan|samarinda/.test(
-      lower
-    )
-  ) {
-    return "id";
-  }
-  if (/singapore|singapura/.test(lower)) return "sg";
-  if (/malaysia|kuala lumpur/.test(lower)) return "my";
-  if (/australia|sydney|melbourne/.test(lower)) return "au";
-  if (/united kingdom|uk|london/.test(lower)) return "gb";
-  if (/united states|usa|new york|san francisco/.test(lower)) return "us";
-  return "id";
 }
 
 function getRelatedKeywordsForFilter(keyword: string): string[] {
@@ -144,7 +130,7 @@ function estimateMatchScore(
   let matchedSkills = 0;
   const evalSkills = skills.filter(Boolean);
   for (const s of evalSkills) {
-    if (haystack.includes(s.toLowerCase())) {
+    if (haystack.includes(s.toLowerCase()) || cvLower.includes(s.toLowerCase())) {
       matchedSkills++;
     }
   }
@@ -161,8 +147,8 @@ function estimateMatchScore(
       ? Math.min(1, matchedSkills / Math.min(5, evalSkills.length))
       : 0.5;
 
-  const raw = Math.round(56 + titleRatio * 22 + skillRatio * 19);
-  return Math.max(58, Math.min(97, raw));
+  const raw = Math.round(58 + titleRatio * 22 + skillRatio * 18);
+  return Math.max(60, Math.min(96, raw));
 }
 
 function formatPostedAt(
@@ -197,7 +183,7 @@ function stripHtml(html: string): string {
 }
 
 // ============================================================================
-// 1. Sumber Gratis: Arbeitnow Public Job Board API
+// 1. Arbeitnow API (HANYA dipakai di mode "global_remote")
 // ============================================================================
 interface ArbeitnowJob {
   slug?: string;
@@ -207,7 +193,6 @@ interface ArbeitnowJob {
   remote?: boolean;
   url?: string;
   tags?: string[];
-  job_types?: string[];
   location?: string;
   created_at?: number;
 }
@@ -245,17 +230,17 @@ async function fetchArbeitnowJobs(
           if (titleLower.includes(term)) relevance += 4;
           else if (haystack.includes(term)) relevance += 1;
         }
-        if (item.remote) relevance += 2;
+        if (item.remote) relevance += 3;
 
         return { item, desc, relevance };
       })
       .filter((entry) => entry.relevance >= 4)
       .sort((a, b) => b.relevance - a.relevance)
-      .slice(0, 8);
+      .slice(0, 10);
 
     return scored.map(({ item, desc }, idx) => {
       const title = item.title || cleanKeyword;
-      const company = item.company_name || "Perusahaan Global";
+      const company = item.company_name || "Global Company";
       const isRemote = Boolean(item.remote);
       return {
         id: item.slug || `arbeitnow-${idx}-${Date.now()}`,
@@ -267,7 +252,7 @@ async function fetchArbeitnowJobs(
           : item.location || "Global",
         workMode: isRemote ? "Remote" : "On-site",
         postedAt: formatPostedAt(null, item.created_at),
-        salary: "Kompetitif",
+        salary: "Kompetitif (Global)",
         applyLink: item.url || "https://www.arbeitnow.com",
         publisher: "Arbeitnow",
         description: desc.slice(0, 1200),
@@ -281,7 +266,9 @@ async function fetchArbeitnowJobs(
 }
 
 // ============================================================================
-// 2. Sumber JSearch (RapidAPI) dengan Country & Auto-Broaden
+// 2. JSearch API (RapidAPI)
+//    - scope "indonesia": WAJIB country=id & filter ketat job_country === "ID"
+//    - scope "global_remote": remote_jobs_only=true
 // ============================================================================
 interface JSearchRawItem {
   job_id?: string;
@@ -307,14 +294,20 @@ interface JSearchRawItem {
 async function fetchJSearchEndpoint(
   endpointPath: "/search-v2" | "/search",
   fullQuery: string,
-  countryCode: string,
+  countryCode: string | null,
+  remoteOnly: boolean,
   apiKey: string
 ) {
   const url = new URL(`https://jsearch.p.rapidapi.com${endpointPath}`);
   url.searchParams.set("query", fullQuery);
   url.searchParams.set("num_pages", "1");
   url.searchParams.set("date_posted", "all");
-  url.searchParams.set("country", countryCode);
+  if (countryCode) {
+    url.searchParams.set("country", countryCode);
+  }
+  if (remoteOnly) {
+    url.searchParams.set("remote_jobs_only", "true");
+  }
   if (endpointPath === "/search") {
     url.searchParams.set("page", "1");
   }
@@ -332,6 +325,7 @@ async function fetchJSearchEndpoint(
 async function fetchJSearchJobs(
   cleanKeyword: string,
   cleanLocation: string,
+  scope: SearchScope,
   cvText: string,
   skills: string[]
 ): Promise<{ jobs: FoundJobItem[]; note: string | null }> {
@@ -340,10 +334,11 @@ async function fetchJSearchJobs(
   }
 
   const apiKey = process.env.RAPIDAPI_KEY!.trim();
-  const countryCode = detectCountryCode(cleanLocation);
-  const combinedQuery = cleanLocation
-    ? `${cleanKeyword} in ${cleanLocation}`
-    : cleanKeyword;
+  const isIndonesiaScope = scope === "indonesia";
+  const countryCode = isIndonesiaScope ? "id" : "us";
+  const combinedQuery = isIndonesiaScope
+    ? `${cleanKeyword} in ${cleanLocation || "Indonesia"}`
+    : `${cleanKeyword} remote`;
 
   const extractJobs = (payload: unknown): JSearchRawItem[] => {
     const obj = payload as {
@@ -356,11 +351,20 @@ async function fetchJSearchJobs(
     return [];
   };
 
+  // Strict Indonesia filter: ONLY allow job_country === "ID" when scope === "indonesia"
+  const filterByScope = (items: JSearchRawItem[]): JSearchRawItem[] => {
+    if (!isIndonesiaScope) return items;
+    return items.filter(
+      (item) => (item.job_country || "").toUpperCase() === "ID"
+    );
+  };
+
   try {
     let apiRes = await fetchJSearchEndpoint(
       "/search-v2",
       combinedQuery,
       countryCode,
+      !isIndonesiaScope,
       apiKey
     );
 
@@ -369,6 +373,7 @@ async function fetchJSearchJobs(
         "/search",
         combinedQuery,
         countryCode,
+        !isIndonesiaScope,
         apiKey
       );
     }
@@ -383,43 +388,43 @@ async function fetchJSearchJobs(
     }
 
     const json = await apiRes.json();
-    let rawItems = extractJobs(json);
+    let rawItems = filterByScope(extractJobs(json));
     const notes: string[] = [];
 
     if (
+      isIndonesiaScope &&
       rawItems.length === 0 &&
-      countryCode === "id" &&
       cleanLocation.toLowerCase() !== "indonesia"
     ) {
       const broadRes = await fetchJSearchEndpoint(
         "/search-v2",
         `${cleanKeyword} in Indonesia`,
         "id",
+        false,
         apiKey
       );
       if (broadRes.ok) {
-        const broadItems = extractJobs(await broadRes.json());
+        const broadItems = filterByScope(extractJobs(await broadRes.json()));
         if (broadItems.length > 0) {
           rawItems = broadItems;
           notes.push(
-            `Pencarian JSearch diperluas otomatis dari "${cleanLocation}" ke seluruh Indonesia.`
+            `Hasil JSearch diperluas dari "${cleanLocation}" ke seluruh Indonesia (hanya lowongan berlokasi di Indonesia).`
           );
         }
       }
     }
 
     const relatedKeyword = getRelatedKeyword(cleanKeyword);
-    if (rawItems.length < 3 && relatedKeyword) {
-      const targetLoc =
-        countryCode === "id" ? "Indonesia" : cleanLocation || "Indonesia";
+    if (isIndonesiaScope && rawItems.length < 3 && relatedKeyword) {
       const relRes = await fetchJSearchEndpoint(
         "/search-v2",
-        `${relatedKeyword} in ${targetLoc}`,
-        countryCode,
+        `${relatedKeyword} in Indonesia`,
+        "id",
+        false,
         apiKey
       );
       if (relRes.ok) {
-        const relItems = extractJobs(await relRes.json());
+        const relItems = filterByScope(extractJobs(await relRes.json()));
         const existingIds = new Set(
           rawItems.map((i) => i.job_id || `${i.job_title}-${i.employer_name}`)
         );
@@ -429,9 +434,6 @@ async function fetchJSearchJobs(
             existingIds.add(key);
             rawItems.push(item);
           }
-        }
-        if (relItems.length > 0) {
-          notes.push(`Menyertakan hasil terkait "${relatedKeyword}".`);
         }
       }
     }
@@ -455,7 +457,7 @@ async function fetchJSearchJobs(
         [item.job_city, item.job_state, item.job_country]
           .filter(Boolean)
           .join(", ") ||
-        cleanLocation;
+        (isIndonesiaScope ? cleanLocation || "Indonesia" : "Remote (Global)");
       const isHybrid = desc.toLowerCase().includes("hybrid");
       const workMode: "Remote" | "Hybrid" | "On-site" = item.job_is_remote
         ? "Remote"
@@ -467,7 +469,7 @@ async function fetchJSearchJobs(
       if (item.job_salary_string) {
         salary = item.job_salary_string;
       } else if (item.job_min_salary && item.job_max_salary) {
-        const curr = item.job_salary_currency || "USD";
+        const curr = item.job_salary_currency || "IDR";
         salary = `${curr} ${item.job_min_salary.toLocaleString()} - ${item.job_max_salary.toLocaleString()}`;
       }
 
@@ -500,7 +502,7 @@ async function fetchJSearchJobs(
 }
 
 // ============================================================================
-// 3. Generator 8-12 Kartu Portal Indonesia (LinkedIn, Glints, JobStreet, Kalibrr)
+// 3. Generator 10 Kartu Rekomendasi Portal Indonesia (Gemini 2.5 Flash)
 // ============================================================================
 function buildPortalUrl(
   portal: "LinkedIn" | "Glints" | "JobStreet" | "Kalibrr",
@@ -527,11 +529,11 @@ function buildPortalUrl(
     case "JobStreet": {
       const kwSlug = toSlug(kw) || "specialist";
       const locSlug = toSlug(loc) || "indonesia";
-      return `https://id.jobstreet.com/${kwSlug}-jobs/in-${locSlug}`;
+      return `https://id.jobstreet.com/id/${kwSlug}-jobs/in-${locSlug}`;
     }
     case "Kalibrr": {
       const kwSlug = toSlug(kw) || "specialist";
-      return `https://www.kalibrr.com/job-board/te/${kwSlug}`;
+      return `https://www.kalibrr.com/id-ID/job-board/te/${kwSlug}/co/Indonesia`;
     }
   }
 }
@@ -540,6 +542,7 @@ async function generateIndonesianPortalCards(
   cleanKeyword: string,
   cleanLocation: string,
   recommendedKeywords: { keyword: string; category?: string; reason?: string }[],
+  cvText: string,
   skills: string[]
 ): Promise<PortalSearchCard[]> {
   const loc = cleanLocation || "Indonesia";
@@ -558,21 +561,25 @@ async function generateIndonesianPortalCards(
   if (isGeminiConfigured()) {
     try {
       const model = getGeminiModel(true);
-      const prompt = `Anda adalah asisten pencari kerja di Indonesia.
-Pengguna mencari posisi: "${cleanKeyword}" di lokasi: "${loc}".
-Skill kandidat: ${skills.slice(0, 6).join(", ") || "Umum"}.
+      const prompt = `Anda adalah asisten pencari kerja khusus pasar kerja Indonesia.
+Pengguna mencari posisi: "${cleanKeyword}" di kota/lokasi: "${loc}".
+Skill utama kandidat: ${skills.slice(0, 6).join(", ") || "Umum"}.
+Ringkasan CV: ${cvText ? cvText.slice(0, 1200) : "Belum tersedia"}.
 
-Buatkan 10 variasi kartu pencarian lowongan yang terstruktur untuk 4 portal kerja populer di Indonesia: "LinkedIn", "Glints", "JobStreet", dan "Kalibrr" (distribusikan merata ke keempat portal tersebut).
-Variasikan kata kunci posisi agar relevan dengan pasar kerja Indonesia (misalnya jika mencari "Programmer", sertakan variasi "Software Developer", "Web Developer", "Fullstack Developer", "Junior Programmer", "Remote Developer", dll.; jika profesi lain, sesuaikan dengan profesi tersebut).
+Buatkan TEPAT 10 kartu rekomendasi pencarian langsung yang tersebar merata di 4 portal Indonesia: "LinkedIn", "Glints", "JobStreet", dan "Kalibrr".
+Variasikan posisi yang relevan meliputi:
+- Posisi Utama (${cleanKeyword})
+- Posisi Terkait (misal jika Programmer: Software Developer, Web Developer, Fullstack Developer; jika profesi lain sesuaikan secara natural)
+- Level Entry-Level / Junior atau Remote Indonesia
 
 Kembalikan HANYA JSON valid dengan format:
 {
   "cards": [
     {
       "portal": "LinkedIn" | "Glints" | "JobStreet" | "Kalibrr",
-      "keyword": "kata kunci pencarian singkat 2-4 kata",
-      "category": "label singkat misal Peran Utama / Alternatif / Remote / Entry-Level",
-      "tip": "1 kalimat singkat dalam Bahasa Indonesia mengenai kecocokan pencarian ini",
+      "keyword": "kata kunci posisi ringkas 2-4 kata",
+      "category": "Posisi Utama" | "Posisi Terkait" | "Entry-Level / Junior" | "Remote Indonesia",
+      "tip": "1 kalimat tips filter atau kata kunci singkat dalam Bahasa Indonesia",
       "isRemote": false
     }
   ]
@@ -582,90 +589,86 @@ Kembalikan HANYA JSON valid dengan format:
       const parsed = safeParseJson<{ cards?: AiVariation[] }>(
         res.response.text()
       );
-      if (Array.isArray(parsed?.cards) && parsed.cards.length >= 6) {
-        variations = parsed.cards.slice(0, 12);
+      if (Array.isArray(parsed?.cards) && parsed.cards.length >= 8) {
+        variations = parsed.cards.slice(0, 10);
       }
     } catch (err) {
-      console.warn("[Gemini Portal Cards] Fallback ke variasi standar:", err);
+      console.warn("[Gemini Portal Cards] Fallback ke 10 variasi standar:", err);
     }
   }
 
-  if (variations.length === 0) {
-    const kwList = Array.from(
-      new Set(
-        [
-          cleanKeyword,
-          related,
-          ...recommendedKeywords.map((r) => r.keyword),
-          skills[0] ? `${cleanKeyword} ${skills[0]}` : null,
-        ].filter((v): v is string => Boolean(v && v.trim()))
-      )
-    );
-
-    const kw1 = kwList[0] || cleanKeyword;
-    const kw2 = kwList[1] || cleanKeyword;
-    const kw3 = kwList[2] || kw1;
+  if (variations.length < 10) {
+    const kw2 = related || recommendedKeywords[1]?.keyword || cleanKeyword;
+    const kw3 =
+      recommendedKeywords[2]?.keyword || `Junior ${cleanKeyword}`;
+    const kw4 = skills[0] ? `${cleanKeyword} ${skills[0]}` : cleanKeyword;
 
     variations = [
       {
         portal: "LinkedIn",
-        keyword: kw1,
-        category: "Pencarian Utama",
-        tip: `Lowongan terbaru "${kw1}" di ${loc} pada LinkedIn Jobs.`,
+        keyword: cleanKeyword,
+        category: "Posisi Utama",
+        tip: `Gunakan filter "Past week" di LinkedIn untuk melamar lebih awal di ${loc}.`,
       },
       {
         portal: "Glints",
-        keyword: kw1,
-        category: "Startup & Tech ID",
-        tip: `Eksplorasi peluang "${kw1}" di ${loc} melalui Glints Indonesia.`,
+        keyword: cleanKeyword,
+        category: "Posisi Utama",
+        tip: `Aktifkan filter "Terbaru" untuk melihat startup Indonesia yang aktif merekrut.`,
       },
       {
         portal: "JobStreet",
-        keyword: kw1,
-        category: "Korporasi & Swasta",
-        tip: `Daftar lowongan "${kw1}" di ${loc} pada JobStreet Indonesia.`,
+        keyword: cleanKeyword,
+        category: "Posisi Utama",
+        tip: `Periksa kisaran gaji dan deskripsi lengkap perusahaan di area ${loc}.`,
       },
       {
         portal: "Kalibrr",
-        keyword: kw1,
-        category: "Perusahaan Terkurasi",
-        tip: `Temukan lowongan "${kw1}" aktif di Kalibrr Indonesia.`,
+        keyword: cleanKeyword,
+        category: "Posisi Utama",
+        tip: `Kalibrr menampilkan perusahaan terkurasi di Indonesia dengan status proses cepat.`,
       },
       {
         portal: "LinkedIn",
         keyword: kw2,
-        category: "Variasi Posisi Terkait",
-        tip: `Memperluas pencarian ke posisi "${kw2}" di ${loc}.`,
+        category: "Posisi Terkait",
+        tip: `Banyak perusahaan Indonesia menggunakan istilah "${kw2}" untuk peran serupa.`,
       },
       {
         portal: "Glints",
         keyword: kw2,
-        category: "Variasi Posisi Terkait",
-        tip: `Alternatif peran "${kw2}" di perusahaan berkembang.`,
+        category: "Posisi Terkait",
+        tip: `Memperluas peluang di perusahaan teknologi dan korporasi Indonesia.`,
       },
       {
         portal: "JobStreet",
         keyword: kw2,
-        category: "Variasi Posisi Terkait",
-        tip: `Peluang "${kw2}" di ${loc} pada JobStreet.`,
-      },
-      {
-        portal: "LinkedIn",
-        keyword: kw1,
-        category: "Filter Remote",
-        tip: `Khusus lowongan "${kw1}" yang mendukung kerja Remote.`,
-        isRemote: true,
+        category: "Posisi Terkait",
+        tip: `Cocok untuk menemukan lowongan dengan tanggung jawab inti yang sama.`,
       },
       {
         portal: "Kalibrr",
         keyword: kw3,
-        category: "Rekomendasi CV",
-        tip: `Selaras dengan kata kunci tambahan "${kw3}" dari CV Anda.`,
+        category: "Entry-Level / Junior",
+        tip: `Ideal jika Anda terbuka pada posisi junior atau awal karier.`,
+      },
+      {
+        portal: "LinkedIn",
+        keyword: cleanKeyword,
+        category: "Remote Indonesia",
+        tip: `Filter Remote aktif untuk mencari kerja fleksibel dari seluruh Indonesia.`,
+        isRemote: true,
+      },
+      {
+        portal: "Glints",
+        keyword: kw4,
+        category: "Posisi Terkait",
+        tip: `Menonjolkan kombinasi keahlian utama dari profil CV Anda.`,
       },
     ];
   }
 
-  return variations.map((v, idx) => {
+  return variations.slice(0, 10).map((v, idx) => {
     const portal: "LinkedIn" | "Glints" | "JobStreet" | "Kalibrr" =
       v.portal === "Glints" ||
       v.portal === "JobStreet" ||
@@ -673,16 +676,19 @@ Kembalikan HANYA JSON valid dengan format:
         ? v.portal
         : "LinkedIn";
 
+    const kwClean = sanitizeSearchPart(v.keyword) || cleanKeyword;
+
     return {
       id: `portal-${idx + 1}`,
       portal,
-      keyword: sanitizeSearchPart(v.keyword) || cleanKeyword,
-      category: v.category || "Rekomendasi AI",
+      keyword: kwClean,
+      category: v.category || "Posisi Terkait",
       location: v.isRemote ? `${loc} (Remote)` : loc,
-      url: buildPortalUrl(portal, v.keyword || cleanKeyword, loc, v.isRemote),
+      url: buildPortalUrl(portal, kwClean, loc, v.isRemote),
       tip:
         v.tip ||
-        `Buka pencarian "${v.keyword}" di ${portal} untuk wilayah ${loc}.`,
+        `Buka pencarian "${kwClean}" di ${portal} untuk wilayah ${loc}.`,
+      matchScore: estimateMatchScore(kwClean, v.tip || "", cvText, skills),
       isRemote: Boolean(v.isRemote),
     };
   });
@@ -694,8 +700,12 @@ Kembalikan HANYA JSON valid dengan format:
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    const scope: SearchScope =
+      body.scope === "global_remote" ? "global_remote" : "indonesia";
     const rawQuery = String(body.query || "").trim();
-    const rawLocation = String(body.location || "Indonesia").trim();
+    const rawLocation = String(
+      body.location || (scope === "indonesia" ? "Indonesia" : "Remote Global")
+    ).trim();
     const cvText = String(body.cvText || "");
     const skills: string[] = Array.isArray(body.skills) ? body.skills : [];
     const recommendedKeywords: {
@@ -709,21 +719,50 @@ export async function POST(request: Request) {
     const cleanKeyword = sanitizeSearchPart(
       rawQuery || recommendedKeywords[0]?.keyword || "Specialist"
     );
-    const cleanLocation = sanitizeSearchPart(rawLocation || "Indonesia");
+    const cleanLocation = sanitizeSearchPart(
+      rawLocation || (scope === "indonesia" ? "Indonesia" : "Remote")
+    );
 
-    // Run all 3 sources in parallel: Arbeitnow (free), JSearch (if key exists), Gemini Indonesian Portal Cards
-    const [arbeitnowJobs, jsearchResult, portalCards] = await Promise.all([
+    if (scope === "indonesia") {
+      // Strictly NO Arbeitnow / foreign jobs in Indonesia mode!
+      const [jsearchResult, portalCards] = await Promise.all([
+        fetchJSearchJobs(cleanKeyword, cleanLocation, "indonesia", cvText, skills),
+        generateIndonesianPortalCards(
+          cleanKeyword,
+          cleanLocation,
+          recommendedKeywords,
+          cvText,
+          skills
+        ),
+      ]);
+
+      const infoNote =
+        jsearchResult.jobs.length > 0
+          ? `Menampilkan ${jsearchResult.jobs.length} lowongan Indonesia (JSearch ID) dan 10 rekomendasi pencarian langsung di portal kerja Indonesia.`
+          : `Menampilkan 10 kartu rekomendasi pencarian langsung di LinkedIn, Glints, JobStreet, dan Kalibrr Indonesia untuk "${cleanKeyword}" (${cleanLocation}).`;
+
+      return NextResponse.json({
+        scope: "indonesia",
+        infoNote: jsearchResult.note
+          ? `${jsearchResult.note} ${infoNote}`
+          : infoNote,
+        jobs: jsearchResult.jobs,
+        portalCards,
+      });
+    }
+
+    // Scope: "global_remote" (Arbeitnow + JSearch Remote)
+    const [arbeitnowJobs, jsearchResult] = await Promise.all([
       fetchArbeitnowJobs(cleanKeyword, cvText, skills),
-      fetchJSearchJobs(cleanKeyword, cleanLocation, cvText, skills),
-      generateIndonesianPortalCards(
+      fetchJSearchJobs(
         cleanKeyword,
         cleanLocation,
-        recommendedKeywords,
+        "global_remote",
+        cvText,
         skills
       ),
     ]);
 
-    // Merge & deduplicate live API jobs (prioritize JSearch local matches, then Arbeitnow remote/global)
     const seen = new Set<string>();
     const combinedJobs: FoundJobItem[] = [];
     for (const job of [...jsearchResult.jobs, ...arbeitnowJobs]) {
@@ -734,36 +773,27 @@ export async function POST(request: Request) {
       }
     }
 
-    const notes: string[] = [];
-    if (jsearchResult.note) notes.push(jsearchResult.note);
-    if (arbeitnowJobs.length > 0) {
-      notes.push(
-        `Menampilkan ${combinedJobs.length} lowongan live (Arbeitnow Global/Remote${jsearchResult.jobs.length > 0 ? " & JSearch" : ""}) serta ${portalCards.length} tautan langsung Portal Kerja Indonesia.`
-      );
-    } else if (combinedJobs.length === 0) {
-      notes.push(
-        `Belum ditemukan lowongan API langsung untuk "${cleanKeyword}" di "${cleanLocation}". Gunakan ${portalCards.length} kartu Pencarian Langsung Portal Kerja Indonesia di bawah.`
-      );
-    }
-
     return NextResponse.json({
-      mode: combinedJobs.length > 0 ? "live" : "portals_only",
-      infoNote: notes.join(" "),
+      scope: "global_remote",
+      infoNote:
+        combinedJobs.length > 0
+          ? `Menampilkan ${combinedJobs.length} lowongan Remote Luar Negeri / Global dari Arbeitnow & JSearch.`
+          : `Belum ditemukan lowongan remote global untuk "${cleanKeyword}". Coba gunakan istilah bahasa Inggris yang lebih umum.`,
       jobs: combinedJobs,
-      portalCards,
+      portalCards: [],
     });
   } catch (err) {
     console.error("Error in /api/jobs/search:", err);
     return NextResponse.json(
       {
-        mode: "portals_only",
-        infoNote:
-          "Menampilkan tautan pencarian langsung ke portal kerja Indonesia.",
+        scope: "indonesia",
+        infoNote: "Menampilkan tautan pencarian langsung portal kerja Indonesia.",
         jobs: [],
         portalCards: await generateIndonesianPortalCards(
           "Specialist",
           "Indonesia",
           [],
+          "",
           []
         ),
       },

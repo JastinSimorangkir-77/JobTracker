@@ -11,6 +11,7 @@ import {
   Compass,
   Copy,
   ExternalLink,
+  Globe2,
   Info,
   Loader2,
   MapPin,
@@ -36,6 +37,7 @@ import type { RoleRecommendation } from "@/app/api/jobs/profile/route";
 import type {
   FoundJobItem,
   PortalSearchCard,
+  SearchScope,
 } from "@/app/api/jobs/search/route";
 
 const COMPANY_COLORS = [
@@ -67,15 +69,16 @@ export default function JobFinderPage() {
   const [hasCv, setHasCv] = useState(true);
   const [profileAiPowered, setProfileAiPowered] = useState(false);
 
-  // Search Inputs
+  // Scope Toggle ("indonesia" default vs "global_remote") + Search Inputs
+  const [scope, setScope] = useState<SearchScope>("indonesia");
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("Indonesia");
 
   // Search Results
   const [isSearching, setIsSearching] = useState(false);
-  const [searchMode, setSearchMode] = useState<
-    "idle" | "live" | "portals_only"
-  >("idle");
+  const [hasSearched, setHasSearched] = useState(false);
+  const [activeResultScope, setActiveResultScope] =
+    useState<SearchScope>("indonesia");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [foundJobs, setFoundJobs] = useState<FoundJobItem[]>([]);
   const [portalCards, setPortalCards] = useState<PortalSearchCard[]>([]);
@@ -114,7 +117,7 @@ export default function JobFinderPage() {
         }
       }
     } catch {
-      // Keep graceful empty/default state
+      // Graceful fallback
     } finally {
       setIsLoadingProfile(false);
     }
@@ -138,6 +141,19 @@ export default function JobFinderPage() {
     void loadSearchProfile();
   };
 
+  const handleScopeChange = (nextScope: SearchScope) => {
+    setScope(nextScope);
+    setHasSearched(false);
+    setFoundJobs([]);
+    setPortalCards([]);
+    setStatusMessage(null);
+    if (nextScope === "global_remote") {
+      setLocation("Remote Global");
+    } else if (location === "Remote Global") {
+      setLocation("Indonesia");
+    }
+  };
+
   const handleSearchJobs = async (overrideQuery?: string) => {
     const activeQuery = (overrideQuery ?? query).trim();
     if (!activeQuery) {
@@ -155,8 +171,11 @@ export default function JobFinderPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          scope,
           query: activeQuery,
-          location: location.trim() || "Indonesia",
+          location:
+            location.trim() ||
+            (scope === "indonesia" ? "Indonesia" : "Remote Global"),
           cvText: cv.rawText,
           skills: keySkills.length > 0 ? keySkills : profile.skills,
           recommendedKeywords: recommendations,
@@ -164,30 +183,32 @@ export default function JobFinderPage() {
       });
       const data = await res.json();
 
-      const nextMode: "live" | "portals_only" =
-        data.mode === "live" && Array.isArray(data.jobs) && data.jobs.length > 0
-          ? "live"
-          : "portals_only";
-      setSearchMode(nextMode);
+      setHasSearched(true);
+      setActiveResultScope(
+        data.scope === "global_remote" ? "global_remote" : "indonesia"
+      );
       setStatusMessage(data.infoNote || null);
       setFoundJobs(Array.isArray(data.jobs) ? data.jobs : []);
       setPortalCards(Array.isArray(data.portalCards) ? data.portalCards : []);
 
-      if (nextMode === "live") {
+      if (scope === "indonesia") {
         toast({
-          title: `${data.jobs.length} lowongan live ditemukan`,
-          description: `Plus ${data.portalCards?.length || 0} tautan portal kerja Indonesia siap dibuka.`,
+          title: `${data.portalCards?.length || 10} rekomendasi portal Indonesia siap`,
+          description:
+            data.jobs?.length > 0
+              ? `Ditambah ${data.jobs.length} lowongan lokal Indonesia.`
+              : `Buka langsung di LinkedIn, Glints, JobStreet, atau Kalibrr.`,
           variant: "success",
         });
       } else {
         toast({
-          title: `${data.portalCards?.length || 0} tautan Portal Kerja Indonesia siap`,
-          description: `Langsung buka hasil di LinkedIn, Glints, JobStreet, atau Kalibrr.`,
-          variant: "info",
+          title: `${data.jobs?.length || 0} lowongan Remote Luar Negeri ditemukan`,
+          description: `Sumber: Arbeitnow & JSearch Global.`,
+          variant: data.jobs?.length > 0 ? "success" : "info",
         });
       }
     } catch {
-      setSearchMode("portals_only");
+      setHasSearched(true);
       setStatusMessage(
         "Tidak dapat terhubung ke server pencarian saat ini. Silakan coba lagi."
       );
@@ -196,17 +217,17 @@ export default function JobFinderPage() {
     }
   };
 
-  const isAlreadyTracked = (job: FoundJobItem) => {
-    if (savedIds[job.id]) return true;
+  const isJobTracked = (id: string, title: string, company: string) => {
+    if (savedIds[id]) return true;
     return trackedJobs.some(
       (j) =>
-        j.role.toLowerCase() === job.title.toLowerCase() &&
-        j.company.toLowerCase() === job.company.toLowerCase()
+        j.role.toLowerCase() === title.toLowerCase() &&
+        j.company.toLowerCase() === company.toLowerCase()
     );
   };
 
-  const handleSaveToJobBoard = (job: FoundJobItem) => {
-    if (isAlreadyTracked(job)) return;
+  const handleSaveLiveJob = (job: FoundJobItem) => {
+    if (isJobTracked(job.id, job.title, job.company)) return;
 
     addJob({
       role: job.title,
@@ -234,26 +255,97 @@ export default function JobFinderPage() {
     });
   };
 
+  const handleSavePortalTarget = (card: PortalSearchCard) => {
+    const targetCompany = `${card.portal} (${card.location})`;
+    if (isJobTracked(card.id, card.keyword, targetCompany)) return;
+
+    addJob({
+      role: card.keyword,
+      company: targetCompany,
+      companyInitials: card.portal.slice(0, 2).toUpperCase(),
+      companyColor:
+        card.portal === "LinkedIn"
+          ? "bg-indigo-600"
+          : card.portal === "Glints"
+            ? "bg-sky-600"
+            : card.portal === "JobStreet"
+              ? "bg-amber-600"
+              : "bg-emerald-600",
+      location: card.location,
+      workMode: card.isRemote ? "Remote" : "On-site",
+      salary: "Sesuai Lowongan",
+      status: "wishlist",
+      priority: card.matchScore >= 85 ? "High" : "Medium",
+      matchScore: card.matchScore,
+      appliedDate: new Date().toISOString().split("T")[0],
+      url: card.url,
+      notes: `Target pencarian ${card.portal} (${card.category}): ${card.tip}`,
+      tags: keySkills.slice(0, 3),
+    });
+
+    setSavedIds((prev) => ({ ...prev, [card.id]: true }));
+    toast({
+      title: "Berhasil disimpan ke Wishlist Job Board!",
+      description: `Target "${card.keyword}" di ${card.portal} masuk ke kolom Wishlist.`,
+      variant: "success",
+    });
+  };
+
   const handleCopyKeyword = async (id: string, keyword: string) => {
     try {
       await navigator.clipboard.writeText(keyword);
       setCopiedId(id);
       toast({
         title: "Keyword disalin",
-        description: `"${keyword}" siap ditempel di kolom pencarian LinkedIn.`,
+        description: `"${keyword}" siap ditempel di portal kerja.`,
         variant: "success",
       });
       setTimeout(() => setCopiedId(null), 2000);
     } catch {
-      toast({
-        title: "Gagal menyalin keyword",
-        variant: "error",
-      });
+      toast({ title: "Gagal menyalin keyword", variant: "error" });
     }
   };
 
   return (
     <div className="space-y-6">
+      {/* Scope Switcher: Lowongan Indonesia (Default) vs Remote Luar Negeri */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+          <button
+            type="button"
+            onClick={() => handleScopeChange("indonesia")}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer",
+              scope === "indonesia"
+                ? "bg-indigo-600 text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-950"
+            )}
+          >
+            <MapPin className="h-4 w-4" />
+            Lowongan Indonesia
+          </button>
+          <button
+            type="button"
+            onClick={() => handleScopeChange("global_remote")}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer",
+              scope === "global_remote"
+                ? "bg-indigo-600 text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-950"
+            )}
+          >
+            <Globe2 className="h-4 w-4" />
+            Remote Luar Negeri
+          </button>
+        </div>
+
+        <p className="text-xs text-slate-500 px-1">
+          {scope === "indonesia"
+            ? "Fokus hasil lokal Indonesia (LinkedIn, Glints, JobStreet, Kalibrr & JSearch ID)"
+            : "Lowongan remote internasional dari Arbeitnow Global & JSearch"}
+        </p>
+      </div>
+
       {/* Top Card: AI CV Search Profile & Search Form */}
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between space-y-0">
@@ -272,7 +364,7 @@ export default function JobFinderPage() {
               </div>
               <CardDescription className="mt-0.5">
                 Kata kunci posisi &amp; skill inti diekstrak otomatis dari CV
-                utama Anda untuk menemukan lowongan LinkedIn yang relevan.
+                utama Anda.
               </CardDescription>
             </div>
           </div>
@@ -345,9 +437,7 @@ export default function JobFinderPage() {
                       <button
                         key={`${rec.keyword}-${idx}`}
                         type="button"
-                        onClick={() => {
-                          setQuery(rec.keyword);
-                        }}
+                        onClick={() => setQuery(rec.keyword)}
                         className={cn(
                           "rounded-xl border p-3.5 text-left transition-all cursor-pointer",
                           isSelected
@@ -378,7 +468,6 @@ export default function JobFinderPage() {
                 </div>
               </div>
 
-              {/* Selling-point Skills */}
               {keySkills.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-xs font-medium text-slate-500 mr-1">
@@ -405,7 +494,7 @@ export default function JobFinderPage() {
             <div className="relative md:col-span-5">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
-                placeholder="Kata kunci posisi (cth. Marketing Manager, Staff HR)"
+                placeholder="Kata kunci posisi (cth. Programmer, Marketing, HRD)"
                 className="pl-9 h-10"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -415,10 +504,15 @@ export default function JobFinderPage() {
             <div className="relative md:col-span-4">
               <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
-                placeholder="Lokasi (cth. Indonesia, Jakarta, Remote)"
+                placeholder={
+                  scope === "indonesia"
+                    ? "Kota/wilayah (cth. Bogor, Jakarta, Indonesia)"
+                    : "Remote Global"
+                }
                 className="pl-9 h-10"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
+                disabled={scope === "global_remote"}
               />
             </div>
 
@@ -445,7 +539,7 @@ export default function JobFinderPage() {
         </CardContent>
       </Card>
 
-      {/* Loading Skeleton while searching */}
+      {/* Loading Skeleton */}
       {isSearching && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {[1, 2, 3, 4].map((n) => (
@@ -462,8 +556,8 @@ export default function JobFinderPage() {
               </div>
               <Skeleton className="h-12 w-full" />
               <div className="flex justify-between pt-2">
-                <Skeleton className="h-8 w-32" />
-                <Skeleton className="h-8 w-40" />
+                <Skeleton className="h-8 w-36" />
+                <Skeleton className="h-8 w-44" />
               </div>
             </div>
           ))}
@@ -471,44 +565,56 @@ export default function JobFinderPage() {
       )}
 
       {/* Idle State */}
-      {!isSearching && searchMode === "idle" && (
+      {!isSearching && !hasSearched && (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300/80 bg-white/70 py-14 px-6 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-            <Search className="h-5 w-5" />
+            {scope === "indonesia" ? (
+              <MapPin className="h-5 w-5" />
+            ) : (
+              <Globe2 className="h-5 w-5" />
+            )}
           </div>
           <h3 className="mt-3 text-base font-bold text-slate-900">
-            Siap Menemukan Lowongan yang Relevan
+            {scope === "indonesia"
+              ? "Cari Lowongan Kerja di Indonesia"
+              : "Cari Lowongan Remote Luar Negeri / Global"}
           </h3>
           <p className="mt-1 max-w-md text-xs sm:text-sm text-slate-500">
-            Pilih salah satu kata kunci rekomendasi AI di atas atau sesuaikan
-            lokasi, lalu klik <strong>Cari Lowongan Sekarang</strong>.
+            {scope === "indonesia"
+              ? "Pilih kata kunci dan kota di Indonesia, lalu klik Cari Lowongan Sekarang untuk mendapatkan 10 rekomendasi portal Indonesia & lowongan lokal."
+              : "Klik Cari Lowongan Sekarang untuk mengambil daftar lowongan kerja remote internasional terbaru dari Arbeitnow & JSearch."}
           </p>
         </div>
       )}
 
-      {/* Info Note Banner */}
-      {!isSearching && searchMode !== "idle" && statusMessage && (
+      {/* Info Banner */}
+      {!isSearching && hasSearched && statusMessage && (
         <div className="flex items-start gap-2.5 rounded-xl border border-indigo-200/80 bg-indigo-50/70 p-3.5 text-xs text-indigo-950">
           <Info className="h-4 w-4 shrink-0 mt-0.5 text-indigo-600" />
           <p className="leading-relaxed">{statusMessage}</p>
         </div>
       )}
 
-      {/* LIVE API Results (Arbeitnow + JSearch) */}
-      {!isSearching && searchMode === "live" && foundJobs.length > 0 && (
+      {/* LIVE API JOBS (JSearch ID in Indonesia mode, OR Arbeitnow+JSearch in Global Remote mode) */}
+      {!isSearching && hasSearched && foundJobs.length > 0 && (
         <div className="space-y-4">
           <div className="flex items-center justify-between px-1">
             <h3 className="text-sm font-bold text-slate-900">
-              Lowongan Kerja Live ({foundJobs.length})
+              {activeResultScope === "indonesia"
+                ? `Lowongan Terdeteksi di Indonesia (${foundJobs.length})`
+                : `Lowongan Remote Luar Negeri (${foundJobs.length})`}
             </h3>
-            <Badge variant="emerald">Arbeitnow &amp; JSearch API</Badge>
+            <Badge variant="emerald">
+              {activeResultScope === "indonesia"
+                ? "JSearch Indonesia (ID)"
+                : "Arbeitnow & JSearch Global"}
+            </Badge>
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {foundJobs.map((job) => {
-              const saved = isAlreadyTracked(job);
-              const scoreVariant =
-                job.matchScore >= 80 ? "emerald" : "amber";
+              const saved = isJobTracked(job.id, job.title, job.company);
+              const scoreVariant = job.matchScore >= 80 ? "emerald" : "amber";
               return (
                 <Card
                   key={job.id}
@@ -582,11 +688,7 @@ export default function JobFinderPage() {
                     )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
-                      <a
-                        href={job.applyLink}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
+                      <a href={job.applyLink} target="_blank" rel="noreferrer">
                         <Button variant="outline" size="sm" className="gap-1.5">
                           <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
                           Lihat Detail / Lamar
@@ -598,7 +700,7 @@ export default function JobFinderPage() {
                         size="sm"
                         variant={saved ? "outline" : "default"}
                         disabled={saved}
-                        onClick={() => handleSaveToJobBoard(job)}
+                        onClick={() => handleSaveLiveJob(job)}
                         className={cn(
                           "gap-1.5",
                           saved &&
@@ -626,26 +728,35 @@ export default function JobFinderPage() {
         </div>
       )}
 
-      {/* ALWAYS AVAILABLE: Pencarian Langsung Portal Kerja Indonesia (LinkedIn, Glints, JobStreet, Kalibrr) */}
+      {/* 10 KARTU REKOMENDASI PORTAL INDONESIA (LinkedIn, Glints, JobStreet, Kalibrr) */}
       {!isSearching &&
-        searchMode !== "idle" &&
+        hasSearched &&
+        activeResultScope === "indonesia" &&
         portalCards.length > 0 && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 px-1">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Pencarian Langsung Portal Kerja Indonesia ({portalCards.length})
+                  Rekomendasi Pencarian Langsung Portal Indonesia (
+                  {portalCards.length})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Variasi pencarian terkurasi Gemini AI untuk LinkedIn, Glints,
-                  JobStreet, dan Kalibrr sesuai kota target Anda.
+                  Klik untuk membuka lowongan aktif di LinkedIn, Glints,
+                  JobStreet, atau Kalibrr Indonesia — atau simpan sebagai target
+                  di Wishlist Job Board.
                 </p>
               </div>
               <Badge variant="default">Terkurasi Gemini AI</Badge>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {portalCards.map((item) => {
+                const targetCompany = `${item.portal} (${item.location})`;
+                const saved = isJobTracked(
+                  item.id,
+                  item.keyword,
+                  targetCompany
+                );
                 const portalBadgeVariant =
                   item.portal === "LinkedIn"
                     ? "default"
@@ -660,60 +771,94 @@ export default function JobFinderPage() {
                     key={item.id}
                     className="flex flex-col justify-between transition-shadow hover:shadow-md"
                   >
-                    <CardContent className="p-4.5 space-y-3">
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <Badge variant={portalBadgeVariant}>
-                            {item.portal}
-                          </Badge>
-                          <span className="text-[11px] font-medium text-slate-400">
-                            {item.category}
-                          </span>
+                    <CardContent className="p-5 space-y-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={portalBadgeVariant}>
+                              {item.portal} Indonesia
+                            </Badge>
+                            <Badge variant="outline" className="text-[10px]">
+                              {item.category}
+                            </Badge>
+                          </div>
+                          <h4 className="text-base font-bold text-slate-950 pt-1">
+                            {item.keyword}
+                          </h4>
+                          <p className="inline-flex items-center gap-1 text-xs text-slate-500">
+                            <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                            {item.location}
+                          </p>
                         </div>
-                        <h4 className="text-sm font-bold text-slate-950 pt-1">
-                          {item.keyword}
-                        </h4>
-                        <p className="inline-flex items-center gap-1 text-xs text-slate-500">
-                          <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                          {item.location}
-                        </p>
+
+                        <Badge
+                          variant={
+                            item.matchScore >= 80 ? "emerald" : "amber"
+                          }
+                          className="shrink-0 font-semibold tabular-nums"
+                        >
+                          {item.matchScore}% Match
+                        </Badge>
                       </div>
 
                       <p className="text-xs text-slate-600 leading-relaxed">
                         {item.tip}
                       </p>
 
-                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
+                        <div className="flex items-center gap-1.5">
+                          <a href={item.url} target="_blank" rel="noreferrer">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="gap-1.5 text-xs"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
+                              Buka Lowongan di {item.portal}
+                            </Button>
+                          </a>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            title="Salin kata kunci"
+                            onClick={() =>
+                              handleCopyKeyword(item.id, item.keyword)
+                            }
+                          >
+                            {copiedId === item.id ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5 text-slate-400" />
+                            )}
+                          </Button>
+                        </div>
+
                         <Button
                           type="button"
-                          variant="outline"
                           size="sm"
-                          onClick={() => handleCopyKeyword(item.id, item.keyword)}
-                          className="gap-1.5 text-xs"
+                          variant={saved ? "outline" : "default"}
+                          disabled={saved}
+                          onClick={() => handleSavePortalTarget(item)}
+                          className={cn(
+                            "gap-1.5 text-xs",
+                            saved &&
+                              "border-emerald-200 bg-emerald-50 text-emerald-700 opacity-100"
+                          )}
                         >
-                          {copiedId === item.id ? (
+                          {saved ? (
                             <>
-                              <Check className="h-3.5 w-3.5 text-emerald-600" />
-                              Tersalin
+                              <BookmarkCheck className="h-3.5 w-3.5 text-emerald-600" />
+                              Tersimpan ✓
                             </>
                           ) : (
                             <>
-                              <Copy className="h-3.5 w-3.5" />
-                              Salin
+                              <BookmarkPlus className="h-3.5 w-3.5" />
+                              + Simpan Target ke Job Board
                             </>
                           )}
                         </Button>
-
-                        <a
-                          href={item.url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <Button size="sm" className="gap-1.5 text-xs">
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            Buka {item.portal}
-                          </Button>
-                        </a>
                       </div>
                     </CardContent>
                   </Card>
