@@ -171,7 +171,9 @@ export default function JobFinderPage() {
             ? "empty"
             : "fallback";
       setSearchMode(nextMode);
-      setStatusMessage(data.emptyMessage || data.fallbackReason || null);
+      setStatusMessage(
+        data.broadenedNote || data.emptyMessage || data.fallbackReason || null
+      );
       setFoundJobs(Array.isArray(data.jobs) ? data.jobs : []);
       setSmartSearches(
         Array.isArray(data.smartSearches) ? data.smartSearches : []
@@ -500,6 +502,13 @@ export default function JobFinderPage() {
       {/* LIVE JSearch API Results */}
       {!isSearching && searchMode === "live" && foundJobs.length > 0 && (
         <div className="space-y-4">
+          {statusMessage && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-indigo-200/80 bg-indigo-50/70 p-3.5 text-xs text-indigo-950">
+              <Info className="h-4 w-4 shrink-0 mt-0.5 text-indigo-600" />
+              <p className="leading-relaxed">{statusMessage}</p>
+            </div>
+          )}
+
           <div className="flex items-center justify-between px-1">
             <h3 className="text-sm font-bold text-slate-900">
               Hasil Lowongan Rekomendasi ({foundJobs.length})
