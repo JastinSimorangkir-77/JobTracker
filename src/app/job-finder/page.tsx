@@ -73,10 +73,10 @@ export default function JobFinderPage() {
 
   // Search Results
   const [isSearching, setIsSearching] = useState(false);
-  const [searchMode, setSearchMode] = useState<"idle" | "live" | "fallback">(
-    "idle"
-  );
-  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+  const [searchMode, setSearchMode] = useState<
+    "idle" | "live" | "empty" | "fallback"
+  >("idle");
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [foundJobs, setFoundJobs] = useState<FoundJobItem[]>([]);
   const [smartSearches, setSmartSearches] = useState<SmartLinkedInSearch[]>([]);
 
@@ -164,18 +164,31 @@ export default function JobFinderPage() {
       });
       const data = await res.json();
 
-      setSearchMode(data.mode === "live" ? "live" : "fallback");
-      setFallbackReason(data.fallbackReason || null);
+      const nextMode: "live" | "empty" | "fallback" =
+        data.mode === "live"
+          ? "live"
+          : data.mode === "empty"
+            ? "empty"
+            : "fallback";
+      setSearchMode(nextMode);
+      setStatusMessage(data.emptyMessage || data.fallbackReason || null);
       setFoundJobs(Array.isArray(data.jobs) ? data.jobs : []);
       setSmartSearches(
         Array.isArray(data.smartSearches) ? data.smartSearches : []
       );
 
-      if (data.mode === "live") {
+      if (nextMode === "live") {
         toast({
           title: `${data.jobs?.length || 0} lowongan ditemukan`,
           description: `Menampilkan hasil relevan untuk "${activeQuery}" di ${location || "Indonesia"}.`,
           variant: "success",
+        });
+      } else if (nextMode === "empty") {
+        toast({
+          title: "Belum ada lowongan cocok di API",
+          description:
+            "Coba kata kunci lebih umum atau buka Pencarian Pintar LinkedIn.",
+          variant: "info",
         });
       } else {
         toast({
@@ -186,7 +199,7 @@ export default function JobFinderPage() {
       }
     } catch {
       setSearchMode("fallback");
-      setFallbackReason(
+      setStatusMessage(
         "Tidak dapat terhubung ke server pencarian saat ini. Silakan coba lagi."
       );
     } finally {
@@ -612,15 +625,29 @@ export default function JobFinderPage() {
         </div>
       )}
 
-      {/* AUTOMATIC SMART LINKEDIN FALLBACK (No Red Error Screen!) */}
+      {/* EMPTY RESULT OR AUTOMATIC SMART LINKEDIN FALLBACK */}
       {!isSearching &&
-        searchMode === "fallback" &&
+        (searchMode === "fallback" || searchMode === "empty") &&
         smartSearches.length > 0 && (
           <div className="space-y-4">
-            {fallbackReason && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-indigo-200/80 bg-indigo-50/70 p-4 text-xs text-indigo-950">
-                <Info className="h-4 w-4 shrink-0 mt-0.5 text-indigo-600" />
-                <p className="leading-relaxed">{fallbackReason}</p>
+            {statusMessage && (
+              <div
+                className={cn(
+                  "flex items-start gap-2.5 rounded-xl border p-4 text-xs",
+                  searchMode === "empty"
+                    ? "border-amber-200/80 bg-amber-50/70 text-amber-950"
+                    : "border-indigo-200/80 bg-indigo-50/70 text-indigo-950"
+                )}
+              >
+                <Info
+                  className={cn(
+                    "h-4 w-4 shrink-0 mt-0.5",
+                    searchMode === "empty"
+                      ? "text-amber-600"
+                      : "text-indigo-600"
+                  )}
+                />
+                <p className="leading-relaxed">{statusMessage}</p>
               </div>
             )}
 
